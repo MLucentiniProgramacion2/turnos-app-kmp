@@ -62,6 +62,8 @@ El reloj del teléfono no es un actor: la consulta periódica de CU-07 la dispar
 | [CU-06](CU-06-reservar-un-turno.md) | Reservar un turno | Revisar el turno y pedir la reserva | `POST /api/reservation-processes` (turnos) | CU-04 de turnos |
 | [CU-07](CU-07-seguir-el-proceso-de-reserva.md) | Seguir el proceso de reserva | Enterarse del pedido de teléfono, de un rechazo y del resultado | `GET /api/reservation-processes/{id}` (turnos) | CU-08 de turnos (los cambios vienen de CU-05, CU-07 y CU-11) |
 | [CU-08](CU-08-informar-el-telefono.md) | Informar el teléfono | Mandar el teléfono, también después de un rechazo | `POST /api/reservation-processes/{id}/phone` (turnos) | CU-06 de turnos |
+| [CU-09](CU-09-consultar-mis-reservas.md) | Consultar mis reservas | Ver lo propio: en curso, confirmado y terminado | `GET /api/reservation-processes` (turnos) | CU-09 de turnos |
+| [CU-10](CU-10-cancelar-una-reserva.md) | Cancelar una reserva | Cancelar una reserva confirmada propia | `POST /api/reservation-processes/{id}/cancel` (turnos) | CU-10 de turnos |
 
 ## Diagrama de casos de uso
 
