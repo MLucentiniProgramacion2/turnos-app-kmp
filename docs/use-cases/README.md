@@ -57,6 +57,8 @@ El reloj del teléfono no es un actor: la consulta periódica de CU-07 la dispar
 | [CU-01](CU-01-registrarse.md) | Registrarse | Crear la cuenta, activa al instante | `POST /api/register` (turnos) | CU-01 de turnos |
 | [CU-02](CU-02-iniciar-sesion.md) | Iniciar sesión | Obtener el JWT de la sesión | `POST /api/authenticate` (turnos) | CU-02 de turnos |
 | [CU-03](CU-03-ver-la-cuenta-y-cerrar-sesion.md) | Ver la cuenta y cerrar sesión | Ver quién está conectado y olvidar el JWT, a pedido o por un `401` | `GET /api/account` (turnos) | Cuenta de JHipster (CU-01 y CU-02 de turnos) |
+| [CU-04](CU-04-buscar-profesionales.md) | Buscar profesionales | Filtrar por categoría, nombre, habilitado y disponibilidad | `GET /api/categories`, `GET /api/professionals` (catálogo) | CU-05 y CU-06 del catálogo |
+| [CU-05](CU-05-consultar-turnos-disponibles.md) | Consultar turnos disponibles | Ver los turnos libres de un profesional, por semana | `GET /api/professionals/{id}/availability` (turnos) | CU-03 de turnos |
 
 ## Diagrama de casos de uso
 
