@@ -64,6 +64,9 @@ El reloj del teléfono no es un actor: la consulta periódica de CU-07 la dispar
 | [CU-08](CU-08-informar-el-telefono.md) | Informar el teléfono | Mandar el teléfono, también después de un rechazo | `POST /api/reservation-processes/{id}/phone` (turnos) | CU-06 de turnos |
 | [CU-09](CU-09-consultar-mis-reservas.md) | Consultar mis reservas | Ver lo propio: en curso, confirmado y terminado | `GET /api/reservation-processes` (turnos) | CU-09 de turnos |
 | [CU-10](CU-10-cancelar-una-reserva.md) | Cancelar una reserva | Cancelar una reserva confirmada propia | `POST /api/reservation-processes/{id}/cancel` (turnos) | CU-10 de turnos |
+| [CU-11](CU-11-ver-el-estado-del-catalogo.md) | Ver el estado del catálogo (opcional) | Ver la versión del catálogo y si la sincronización tiene un error | `GET /api/sync/status` (catálogo) | CU-09 del catálogo |
+
+CU-11 es opcional: es lo último que se implementa y lo primero que se recorta (DPA-15).
 
 ## Diagrama de casos de uso
 
