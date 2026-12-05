@@ -54,8 +54,9 @@ En la pantalla de un proceso `CONFIRMED` (CU-07, abierta desde Mis reservas o al
 - **Por qué "Actualizar" no aclara enseguida:** releer el proceso (CU-08 de turnos) lee solo lo local, que sigue
   `CONFIRMED` hasta que llega `AppointmentCancelled` o converge Mis reservas. Por eso la app no relee sola antes de
   mostrar el "puede que se haya cancelado" (DPA-07); "Actualizar" queda para que el usuario mire un rato después.
-- **El `status` del `409`:** el cuerpo trae dos `status` y el del proceso es el **local**. La app no lee ninguno y relee
-  el proceso (DPA-12).
+- **El estado en el `409`:** el cuerpo trae `processStatus`, el estado **local** del proceso (su `status` es el `409` de
+  `problem+json`). La app no lo necesita: relee el proceso, que trae ese mismo estado local y además todo lo que la
+  pantalla necesita para redibujarse (DPA-12).
 - **El motivo y los reintentos:** el motivo se borra del estado **después de cada pedido**, salga bien o mal, igual que
   el teléfono (DPA-10): turnos lo trata como dato personal (no va a su log ni a su `toString()`). Si el resultado es
   "no sabemos" o hay que reintentar, el usuario lo vuelve a escribir o reintenta sin motivo, que turnos acepta.

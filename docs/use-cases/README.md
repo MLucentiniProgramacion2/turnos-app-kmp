@@ -208,8 +208,12 @@ de los dos servicios falló (enunciado §8, indisponibilidad de uno de los servi
 Reglas de lectura y traducción:
 
 - **Se decide por el status HTTP de la respuesta y por `code`**, nunca por `detail` ni por el `message` de
-  `fieldErrors`, que salen en el idioma de la JVM (contrato §13). El status se toma siempre de la línea de respuesta,
-  nunca del campo `status` del cuerpo (ver DPA-12).
+  `fieldErrors`, que salen en el idioma de la JVM (contrato §13). El status se toma de la línea de respuesta: el
+  `status` del cuerpo de `problem+json` es el mismo número, y la app no lo lee (un `401` o un `403` ni siquiera trae
+  cuerpo).
+- **Los `409` que informan el estado del proceso** (`RESERVATION_PROCESS_CLOSED` y `RESERVATION_NOT_CANCELLABLE`) lo
+  traen en `processStatus`. La app no lo necesita: relee el proceso, porque para redibujar la pantalla hace falta el
+  proceso entero (DPA-12).
 - **El cuerpo de un error se lee como `JsonObject`**, campo por campo y tolerando lo que falte: los `401` y `403` del
   filtro de seguridad vienen **sin cuerpo**, el `401` de `POST /api/authenticate` trae `problem+json` sin `code`, y el
   `401 USER_NOT_FOUND` de reservar trae `code`.
@@ -312,7 +316,7 @@ En el emulador, una conexión rechazada falla al instante: los 5 s de conexión 
 | DPA-09 | **Fechas:** "hoy" en `America/Argentina/Mendoza`. Disponibilidad por semanas de 7 días desde hoy, sin pasar de hoy + 60, y sin reutilizar una semana ya vista. Horas aceptadas `HH:mm` y `HH:mm:ss`; se muestran y se mandan `HH:mm`. | CU-04, CU-05, CU-06 |
 | DPA-10 | **Datos sensibles:** el JWT, la contraseña, el teléfono y el motivo de cancelación no van a ningún log ni `toString()`. La contraseña, el teléfono y el motivo se borran del estado después del pedido, sin excepciones. | CU-01, CU-02, CU-08, CU-10 |
 | DPA-11 | **Red:** URL base configurables; emulador por `10.0.2.2`, teléfono físico por `adb reverse` y `localhost` (opción de build). HTTP sin TLS solo hacia `10.0.2.2` y `localhost`. **Limitación del sistema:** sin HTTPS, el enunciado §9 ("proteger la comunicación entre la interfaz y los servicios backend") queda a medias; se documenta en la seguridad del sistema, en el repo [DOCUMENTACION](https://github.com/MLucentiniProgramacion2/DOCUMENTACION). Atenuantes: el tráfico no sale de la computadora (emulador) ni del cable (USB), el JWT vive en memoria y dura 24 h, y la configuración de red declara qué hosts admiten HTTP. Pasar a TLS solo cambia la URL base y la CA de confianza, sin tocar código de la app. | Todos |
-| DPA-12 | **Un `409` que trae el estado del proceso** (`RESERVATION_PROCESS_CLOSED`, `RESERVATION_NOT_CANCELLABLE`): la app ignora el `status` del cuerpo y **relee el proceso**. Medido: el JSON trae dos `status` (el numérico de `problem+json` y el estado), y el estándar no define qué hace un parser con un nombre repetido. El arreglo es renombrar esa propiedad en turnos (issue futuro de turnos). | CU-08, CU-10 |
+| DPA-12 | **Un `409` que trae el estado del proceso** (`RESERVATION_PROCESS_CLOSED`, `RESERVATION_NOT_CANCELLABLE`): la app **relee el proceso** (`GET /api/reservation-processes/{id}`) y lo muestra. Turnos manda el estado en `processStatus` (antes era un segundo `status` que chocaba con el de `problem+json`; lo cambió el issue #19 de turnos), pero la app no lo usa: para redibujar la pantalla necesita el proceso entero (`expiresAt`, `confirmation`, `closing`...), no solo el nombre del estado. | CU-08, CU-10 |
 | DPA-13 | **Un texto por estado del día** (DPT-25 de turnos): `NO_SCHEDULE` dice "No atiende este día", `DAY_OVER` "Ya no quedan turnos hoy", `FULLY_BOOKED` "Sin turnos libres" y `AVAILABLE` muestra un botón por turno. Un estado que la app no conoce (`UNKNOWN`) dice "Sin turnos disponibles", el texto neutro. Si ningún día de la semana es `AVAILABLE`, arriba se suma "No hay turnos libres esta semana". | CU-05 |
 | DPA-14 | **Listas paginadas con "Cargar más"**, de a 20, en el orden del backend. La búsqueda se reinicia si cambia `catalogVersion` entre páginas; Mis reservas descarta un `id` repetido. | CU-04, CU-09 |
 | DPA-15 | **Navegación:** Voyager con un `Navigator` raíz; después del login, `MainScreen` con las pestañas Buscar, Mis reservas y Cuenta; las pantallas de detalle se apilan en el `Navigator` raíz. CU-11 entra como sección de la pestaña Cuenta: es lo último que se implementa y lo primero que se recorta. | Todos |
@@ -322,8 +326,6 @@ En el emulador, una conexión rechazada falla al instante: los 5 s de conexión 
 
 Lo que la app necesita o encontró en turnos y va en un issue de ese repo (desde acá no se toca):
 
-- **Renombrar la propiedad `status`** de los `409` `RESERVATION_PROCESS_CLOSED` y `RESERVATION_NOT_CANCELLABLE`, para que
-  no choque con el `status` de `problem+json` (DPA-12).
 - **Documentar `closing.message`** en `api-rest.md`: el DTO lo tiene (opcional) y el contrato no lo nombra. La app
   decide por `closing.reason`.
 
