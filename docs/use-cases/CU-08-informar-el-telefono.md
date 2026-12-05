@@ -57,8 +57,9 @@ reenviarlo, el usuario lo vuelve a escribir.
 - **Reenviar es seguro** (DPA-07). Si el primer envío había llegado y turnos lo guardó, el reenvío responde
   `409 PHONE_ALREADY_SUBMITTED`. Si llegó a la cátedra pero turnos no confirmó, la cátedra procesa los dos y gana el
   primer resultado (CU-06 de turnos, 6a).
-- **3a. El `status` del `409 RESERVATION_PROCESS_CLOSED`:** el cuerpo trae dos `status`, el `409` de `problem+json` y el
-  estado del proceso. La app no lee ninguno de los dos: relee el proceso (DPA-12).
+- **3a. El estado en el `409 RESERVATION_PROCESS_CLOSED`:** el cuerpo trae el estado del proceso en `processStatus` (su
+  `status` es el `409` de `problem+json`). La app no lo necesita: relee el proceso, porque para redibujar la pantalla
+  hace falta el proceso entero, no solo el nombre del estado (DPA-12).
 - **3b. Rechazo de la cátedra:** llega por Kafka, no en esta respuesta. CU-07 ve `PHONE_REJECTED` en una consulta y
   vuelve a mostrar el formulario con el motivo; este caso se repite, con un evento nuevo, mientras no pase `expiresAt`.
 

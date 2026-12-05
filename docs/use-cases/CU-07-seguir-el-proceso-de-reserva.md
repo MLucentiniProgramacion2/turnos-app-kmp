@@ -56,8 +56,9 @@ genérico para el resto:
 | `INVALID_SLOT`, `PROFESSIONAL_DISABLED`, `PROFESSIONAL_NOT_FOUND` | "El turno o el profesional ya no están habilitados" |
 | cualquier otro (incluidos los de `EXPIRED` e `INVALID`) | nada: queda el mensaje del estado |
 
-El DTO de turnos trae también `closing.message`, opcional y no documentado en `api-rest.md`: la app no lo usa (queda
-anotado para un issue de turnos).
+`closing` también puede traer `message`: turnos lo documenta como opcional y **hoy no viene nunca**, porque ninguna
+fuente trae un texto sobre el cierre. La app no lo usa: decide por `closing.reason`, como pide el
+[contrato](https://github.com/MLucentiniProgramacion2/turnos-service/blob/develop/docs/api-rest.md#el-proceso-de-reserva).
 
 ## Flujos alternativos
 

@@ -24,11 +24,23 @@ El usuario toca un profesional habilitado en la búsqueda (CU-04).
 1. La app abre la semana actual: `from` = hoy y `to` = hoy + 6, con "hoy" en `America/Argentina/Mendoza` (DPA-09).
 2. La app manda `GET /api/professionals/{id}/availability?from=...&to=...` a turnos.
 3. Turnos responde `200` con el profesional (nombre, apellido y categoría), la zona horaria y **todos** los días del
-   rango, en orden, cada uno con sus turnos libres (`days[].slots`, ordenados por `startTime`).
-4. La app muestra el nombre y la categoría arriba y un bloque por día ("Mar 15/12") con un botón por turno ("10:00 –
-   10:30"). Las horas llegan como `HH:mm:ss`; la app acepta también `HH:mm` y las muestra `HH:mm`.
-5. Un día sin turnos (`slots: []`) se muestra con "Sin turnos disponibles". Si los siete están vacíos, arriba se suma
-   "No hay turnos libres esta semana", para que el usuario pase a la siguiente (DPA-13).
+   rango, en orden. Cada día trae su estado (`days[].status`, que dice por qué tiene o no tiene turnos) y sus turnos
+   libres (`days[].slots`, ordenados por `startTime`).
+4. La app muestra el nombre y la categoría arriba y un bloque por día ("Mar 15/12"). Un día `AVAILABLE` lleva un botón
+   por turno ("10:00 – 10:30"). Las horas llegan como `HH:mm:ss`; la app acepta también `HH:mm` y las muestra `HH:mm`.
+5. Los demás días muestran un texto según su estado (DPA-13):
+
+   | `status` | Qué muestra el día |
+   | --- | --- |
+   | `AVAILABLE` | Un botón por turno (paso 4) |
+   | `NO_SCHEDULE` | "No atiende este día" |
+   | `DAY_OVER` | "Ya no quedan turnos hoy" (solo puede pasar hoy) |
+   | `FULLY_BOOKED` | "Sin turnos libres" |
+   | Un estado que la app no conoce (`UNKNOWN`) | "Sin turnos disponibles", el texto neutro |
+
+   La app decide por `status`, no por si `slots` está vacío: turnos garantiza que `AVAILABLE` es el único estado con
+   turnos. Si ningún día de la semana es `AVAILABLE`, arriba se suma "No hay turnos libres esta semana", para que el
+   usuario pase a la siguiente.
 6. El usuario puede pasar a la semana siguiente o volver a la anterior. La app no deja ir antes de hoy ni pasar de hoy +
    60: la última semana se recorta (`to` = hoy + 60). **Cada cambio de semana vuelve a pedirla**, también si ya se vio:
    la disponibilidad es una foto del momento y la cátedra decide al reservar.
@@ -54,17 +66,15 @@ El usuario toca un profesional habilitado en la búsqueda (CU-04).
 
 ## Postcondiciones
 
-- La app muestra los turnos libres de una semana. No hay efectos: turnos no guarda la agenda ni las ocupaciones.
+- La app muestra los turnos libres de una semana y por qué cada día tiene o no tiene turnos. No hay efectos: turnos no
+  guarda la agenda ni las ocupaciones.
 
-## Dependencia con turnos: por qué un día está vacío
+## El estado de cada día (DPT-25 de turnos)
 
-Hoy `days[]` trae solo `date` y `slots`. Un día vacío puede ser que el profesional no atiende ese día, que está todo
-ocupado o que ya pasaron los turnos de hoy, y la respuesta no lo distingue. Por eso la app usa un texto neutro, "Sin
-turnos disponibles", y su DTO **no** tiene un campo de estado del día: la app no inventa campos del contrato.
-
-Queda anotado para un **issue de turnos**: sumar a cada día un estado que diga el motivo. Cuando exista, la app
-solo cambia el texto del día ("No atiende este día", "Sin turnos libres", "Ya no quedan turnos hoy"), con un valor
-`UNKNOWN` por defecto que vuelve al texto neutro.
+El estado de cada día lo sumó turnos en su
+[issue #19](https://github.com/MLucentiniProgramacion2/turnos-service/issues/19), a pedido del profesor: que el usuario
+distinga "no atiende" de "está todo ocupado" (DPT-25). La app muestra el motivo que informa turnos y no lo deduce:
+`slots` siguen siendo solo los turnos libres, así que la app no ve los ocupados ni los horarios del profesional.
 
 ## En la app (MVVM)
 
@@ -72,16 +82,22 @@ solo cambia el texto del día ("No atiende este día", "Sin turnos libres", "Ya 
 - **ViewModel:** `AvailabilityViewModel` con `AvailabilityUiState` (profesional, semana, días con sus turnos, si puede
   ir atrás o adelante, `isLoading`, error), `onPreviousWeek()`, `onNextWeek()`, `onRetry()` y `onSlotSelected(slot)`,
   que emite el evento de navegación a CU-06. Recibe un `Clock` por constructor para calcular "hoy".
-- **Model:** `ReservationApiService.availability(professionalId, from, to)`.
+- **Model:** `ReservationApiService.availability(professionalId, from, to)`. El `status` de cada día es un enum con
+  `UNKNOWN` por defecto.
 - **Lógica sin pantalla:** el rango de cada semana (hoy, hoy + 6, el recorte en hoy + 60, si hay semana anterior o
   siguiente) es una función pura con tests parametrizados, incluidos el cambio de día cerca de la medianoche en
   Mendoza y el recorte de la última semana. La lectura de horas `HH:mm` y `HH:mm:ss` también tiene su test.
+- **Tests del `ApiService`** con `MockEngine`: la lectura de `days[].status` con los cuatro estados y con uno que la app
+  no conoce, que cae en `UNKNOWN` sin romper la lectura del resto de la respuesta.
+- **Tests del ViewModel:** el aviso "No hay turnos libres esta semana" sale cuando ningún día es `AVAILABLE`, y no sale
+  si alguno lo es.
 
 ## Decisiones del proyecto
 
 - **DPA-09 (por semanas):** 7 días es el máximo de CU-03 de turnos (DPT-10), así que una semana es un solo pedido y
   el usuario ve de un vistazo qué días tienen lugar. Recorrer los 60 días son como mucho 9 pedidos.
-- **DPA-13 (día vacío):** texto neutro hasta que turnos informe el motivo.
+- **DPA-13 (estado del día):** un texto por estado; uno desconocido muestra el texto neutro, así un estado nuevo de
+  turnos no rompe la pantalla (lo pide su contrato).
 - **DPA-05:** plazo de 20 s, sobre un peor caso de unos 14 s en turnos (catálogo más ocupaciones).
 
 ## Respaldo en las consignas
@@ -93,4 +109,4 @@ solo cambia el texto del día ("No atiende este día", "Sin turnos libres", "Ya 
 - Contrato §17: la app pide la disponibilidad y turnos responde los slots libres.
 - [CU-03 de turnos](https://github.com/MLucentiniProgramacion2/turnos-service/blob/develop/docs/use-cases/CU-03-consultar-turnos-disponibles.md)
   y su [contrato REST](https://github.com/MLucentiniProgramacion2/turnos-service/blob/develop/docs/api-rest.md#cu-03-turnos-disponibles)
-  (DPT-10, DPT-11).
+  (DPT-10, DPT-11, DPT-25).
