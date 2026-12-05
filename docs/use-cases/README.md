@@ -324,10 +324,12 @@ En el emulador, una conexión rechazada falla al instante: los 5 s de conexión 
 
 ## Pendientes en otros repos
 
-Lo que la app necesita o encontró en turnos y va en un issue de ese repo (desde acá no se toca):
+Lo que la app necesita o encuentra en un servicio va en un issue de ese repo (desde acá no se toca).
 
-- **Documentar `closing.message`** en `api-rest.md`: el DTO lo tiene (opcional) y el contrato no lo nombra. La app
-  decide por `closing.reason`.
+**Hoy no hay pendientes.** Los tres que dejó el issue #1 de la app los resolvió el
+[issue #19 de turnos](https://github.com/MLucentiniProgramacion2/turnos-service/issues/19): el estado de cada día en la
+disponibilidad (pedido del profesor; DPA-13), el `status` repetido de los `409` con el estado del proceso (DPA-12) y
+`closing.message` sin documentar (CU-07).
 
 ## Cobertura del enunciado y del contrato
 
