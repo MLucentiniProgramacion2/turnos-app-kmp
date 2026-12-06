@@ -1,0 +1,27 @@
+package ar.edu.um.programacion2.turnosapp.core.network
+
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Los plazos de la app, en un solo lugar (DPA-05). Cada uno es mayor que el peor caso del backend para esa operación:
+ * si la app cortara antes, diría "falló" mientras el servidor todavía lo está haciendo. Los de las otras operaciones
+ * se suman con su caso de uso.
+ */
+object Timeouts {
+    /** Para conectar, en cualquier pedido. Una conexión rechazada falla al instante; esto pesa si el host no responde. */
+    val CONNECT: Duration = 5.seconds
+
+    /** Para un pedido sin plazo propio, así ninguno espera para siempre. Cada operación lo pisa con el suyo. */
+    val DEFAULT_REQUEST: Duration = 10.seconds
+
+    /** Registro, login y cuenta: son locales de turnos. */
+    val AUTH: Duration = 10.seconds
+}
+
+/** Pisa el plazo total del pedido (incluye conectar) con el de la operación. */
+fun HttpRequestBuilder.requestTimeout(duration: Duration) {
+    timeout { requestTimeoutMillis = duration.inWholeMilliseconds }
+}
