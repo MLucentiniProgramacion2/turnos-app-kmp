@@ -19,12 +19,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** Un aviso de error con su botón "Reintentar" (DPA-06: la app no reintenta sola, decide el usuario). */
+/**
+ * Un aviso de error con su botón "Reintentar" si [onRetry] no es `null` (DPA-06: la app no reintenta sola, decide el
+ * usuario). [hint] es una indicación opcional debajo del mensaje.
+ */
 @Composable
 fun ErrorNotice(
     message: String,
     onRetry: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    hint: String? = null,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -39,6 +43,13 @@ fun ErrorNotice(
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (hint != null) {
+                Text(
+                    text = hint,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             if (onRetry != null) {
                 OutlinedButton(onClick = onRetry) {
                     Text("Reintentar")

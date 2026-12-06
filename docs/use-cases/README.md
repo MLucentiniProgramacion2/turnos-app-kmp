@@ -159,7 +159,12 @@ flowchart TD
   a la disponibilidad y no a un resumen ya usado.
 - **Ir a Mis reservas** (desde CU-06, CU-07 o CU-10) vacía la pila hasta `MainScreen` y elige esa pestaña, que se
   recarga desde la primera página.
-- **Login y cierre de sesión** reemplazan toda la pila: "atrás" nunca vuelve a una sesión anterior ni al login.
+- **Login y cierre de sesión** reemplazan toda la pila: "atrás" nunca vuelve a una sesión anterior ni al login. Lo
+  hace solo `App`, que observa `SessionStore` y reemplaza la pila si empieza con la pantalla equivocada; también
+  después de que Voyager la restaura (si Android mató el proceso con la sesión abierta, vuelve al login).
+- **Cada `Screen` usa `uniqueScreenKey`** (los `Tab`, no). Voyager guarda el ViewModel de cada pantalla por su `key`, y
+  la `key` por defecto es el nombre de la clase: dos pantallas del mismo tipo compartirían el ViewModel (medido en el
+  issue #5).
 
 ## Cómo se reparte MVVM
 
