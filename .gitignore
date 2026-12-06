@@ -1,3 +1,16 @@
 ### Instrucciones y configuración local de Claude Code ###
 CLAUDE.local.md
 .claude/settings.local.json
+
+### Gradle, Kotlin y Android (del repo de referencia, sin lo de iOS ni web) ###
+*.iml
+.kotlin
+.gradle
+**/build/
+!src/**/build/
+local.properties
+.idea
+.DS_Store
+captures
+.externalNativeBuild
+.cxx

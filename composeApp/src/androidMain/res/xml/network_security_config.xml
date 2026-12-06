@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DPA-11: HTTP sin TLS solo hacia la computadora (10.0.2.2 desde el emulador, localhost con adb reverse); el resto,
+  solo HTTPS. Nunca usesCleartextTraffic="true" global.
+  El motor CIO de Ktor no respeta este archivo (medido en el issue #5): lo que garantiza el host es el control de
+  ApiConfig. El archivo queda porque declara la intención y lo respeta cualquier otro cliente.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>

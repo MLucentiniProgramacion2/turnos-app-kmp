@@ -36,7 +36,7 @@ El usuario abre la app (no hay sesión), vuelve de registrarse (CU-01) o la sesi
 | --- | --- |
 | `401` | "Usuario o contraseña incorrectos". No dice cuál de los dos falló (turnos tampoco). Se borra la contraseña. **No** es una sesión vencida: este `401` no pasa por CU-03 |
 | `400 VALIDATION_ERROR` (por ejemplo, una contraseña de menos de 4 caracteres, que `LoginVM` rechaza antes de buscar el usuario) | "Usuario o contraseña incorrectos": una contraseña así nunca es válida, y el mensaje no revela nada más |
-| Otro error, sin conexión o sin respuesta | El mensaje de la tabla de errores del [README](README.md#errores-dpa-04) y "Reintentar". El login no tiene efectos: reintentar es seguro |
+| Otro error, sin conexión o sin respuesta | El mensaje de la tabla de errores del [README](README.md#errores-dpa-04). Debajo: "Escribí la contraseña de nuevo para reintentar", sin botón "Reintentar": reintentar es volver a ingresar, porque la contraseña no se guarda ni para eso (DPA-10). El login no tiene efectos: reintentar es seguro |
 
 - **4a. El `401` trae cuerpo:** a diferencia de los `401` del filtro de seguridad, este lo arma el
   `ExceptionTranslator` de turnos (`BadCredentialsException`) con `problem+json` y sin `code`. Se decide solo por el
@@ -50,9 +50,13 @@ El usuario abre la app (no hay sesión), vuelve de registrarse (CU-01) o la sesi
 ## En la app (MVVM)
 
 - **View:** `LoginScreen`, la pantalla inicial del `Navigator`.
-- **ViewModel:** `LoginViewModel` con `LoginUiState` (usuario, contraseña, `isSubmitting`, error), `onUsernameChanged`,
+- **ViewModel:** `LoginViewModel` con `LoginUiState` (usuario, contraseña, `isSubmitting`, error, si va la indicación
+  para reintentar y el aviso de sesión vencida, que sigue a `SessionStore.expired`), `onUsernameChanged`,
   `onPasswordChanged` y `onSubmit()`. Al guardar el token en `SessionStore`, `App` cambia a `MainScreen`: el ViewModel
-  no navega.
+  no navega. La contraseña sale del estado al mandar el pedido, y mientras `isSubmitting` un segundo `onSubmit()` no
+  manda otro. Los campos de texto toman el valor del `UiState`, nunca de un `rememberSaveable` (DPA-10).
+- **Lógica sin pantalla:** `loginError(error)`, función pura con test, decide el mensaje y si va la indicación para
+  reintentar.
 - **Model:** `AuthApiService.authenticate(LoginRequest)`, que devuelve `ApiResult<String>` con el token. El
   `toString()` de `LoginRequest` y de `Session` no muestran la contraseña ni el token.
 - **El token lo agrega un solo lugar:** el `HttpClient` compartido lee `SessionStore`. Así ningún pedido autenticado
