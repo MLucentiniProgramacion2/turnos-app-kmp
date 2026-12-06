@@ -1,5 +1,6 @@
 package ar.edu.um.programacion2.turnosapp.core.network
 
+import ar.edu.um.programacion2.turnosapp.core.session.SessionStore
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -10,10 +11,12 @@ import kotlinx.io.IOException
 import kotlinx.serialization.json.JsonObject
 
 /**
- * Arma el [ApiResult] de cada pedido, para que ningún `ApiService` le tire una excepción al ViewModel (DPA-04).
+ * Arma el [ApiResult] de cada pedido, para que ningún `ApiService` le tire una excepción al ViewModel (DPA-04). También
+ * es el lugar que detecta el 401 de un pedido autenticado y cierra la sesión (CU-03).
  */
 class ApiCaller(
     private val logger: AppLogger,
+    private val sessionStore: SessionStore,
 ) {
     /**
      * Corre [request] y, si la respuesta es 2xx, la lee con [read]. Nunca tira una excepción, salvo
@@ -34,7 +37,9 @@ class ApiCaller(
         }
 
         if (!response.status.isSuccess()) {
-            return ApiResult.Failure(httpError(service, response))
+            val error = httpError(service, response)
+            if (error.status == 401) onUnauthorized(response)
+            return ApiResult.Failure(error)
         }
 
         return try {
@@ -74,6 +79,18 @@ class ApiCaller(
                 ApiError.NoResponse(service)
             }
         }
+    }
+
+    /**
+     * Un 401 de un pedido autenticado (sin la marca `PublicRequest`) significa que el token venció o no sirve: cierra la
+     * sesión con el aviso (CU-03), en cualquiera de los dos servicios. El 401 de un pedido público, como el login, es
+     * "usuario o contraseña incorrectos" (CU-02) y no toca la sesión.
+     */
+    private fun onUnauthorized(response: HttpResponse) {
+        val request = response.call.request
+        if (request.attributes.isPublicRequest()) return
+        val sentToken = bearerTokenOf(request.headers[HttpHeaders.Authorization]) ?: return
+        sessionStore.expire(sentToken)
     }
 
     /**

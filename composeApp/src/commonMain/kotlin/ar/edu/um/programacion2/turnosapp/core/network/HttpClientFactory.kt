@@ -19,10 +19,11 @@ val AppJson: Json = Json {
 /**
  * El `HttpClient` compartido por los dos servicios. El motor se recibe por parámetro: CIO en la app y `MockEngine` en
  * los tests. Sin el plugin `Logging` (DPA-10). `expectSuccess = false`: un 4xx o 5xx no es una excepción, lo lee
- * [ApiCaller.safeCall].
+ * [ApiCaller.safeCall]. [tokenProvider] da el token de la sesión para el único lugar que lo agrega ([bearerAuthPlugin]).
  */
-fun createHttpClient(engine: HttpClientEngine): HttpClient = HttpClient(engine) {
+fun createHttpClient(engine: HttpClientEngine, tokenProvider: () -> String? = { null }): HttpClient = HttpClient(engine) {
     expectSuccess = false
+    install(bearerAuthPlugin(tokenProvider))
     install(ContentNegotiation) {
         json(AppJson)
     }

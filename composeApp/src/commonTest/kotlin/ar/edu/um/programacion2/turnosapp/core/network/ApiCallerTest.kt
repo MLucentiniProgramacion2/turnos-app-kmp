@@ -1,5 +1,6 @@
 package ar.edu.um.programacion2.turnosapp.core.network
 
+import ar.edu.um.programacion2.turnosapp.core.session.SessionStore
 import io.ktor.client.call.body
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -31,7 +32,7 @@ class ApiCallerTest {
     private data class Dto(val id: Long, val name: String)
 
     private val logs = mutableListOf<String>()
-    private val caller = ApiCaller(logger = { logs += it })
+    private val caller = ApiCaller(logger = { logs += it }, sessionStore = SessionStore())
 
     /** Un pedido GET contra un servidor falso que responde con [handler]. */
     private suspend fun call(

@@ -1,5 +1,6 @@
 package ar.edu.um.programacion2.turnosapp.core.network
 
+import ar.edu.um.programacion2.turnosapp.core.session.SessionStore
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.network.sockets.ConnectTimeoutException
 import io.ktor.client.request.get
@@ -15,7 +16,7 @@ import kotlin.test.assertEquals
  */
 class ConnectFailureTest {
 
-    private val caller = ApiCaller(logger = {})
+    private val caller = ApiCaller(logger = {}, sessionStore = SessionStore())
 
     private suspend fun callThrowing(exception: Exception): ApiResult<Unit> {
         val client = createHttpClient(MockEngine { throw exception })
