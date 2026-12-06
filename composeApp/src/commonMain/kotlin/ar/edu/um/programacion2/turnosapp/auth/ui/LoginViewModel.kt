@@ -31,6 +31,8 @@ data class LoginUiState(
     val showRetryHint: Boolean = false,
     /** El aviso "Tu sesión venció" (CU-03): sale de `SessionStore.expired`. */
     val sessionExpired: Boolean = false,
+    /** Un aviso que no es un error: "Cuenta creada. Ya podés iniciar sesión" al volver del registro (CU-01). */
+    val infoMessage: String? = null,
 ) {
     /** 2a: sin usuario o sin contraseña, el botón no manda nada. */
     val canSubmit: Boolean get() = username.isNotBlank() && password.isNotEmpty() && !isSubmitting
@@ -39,25 +41,36 @@ data class LoginUiState(
     override fun toString(): String =
         "LoginUiState(username=$username, password=${if (password.isEmpty()) "" else "***"}, " +
             "isSubmitting=$isSubmitting, errorMessage=$errorMessage, showRetryHint=$showRetryHint, " +
-            "sessionExpired=$sessionExpired)"
+            "sessionExpired=$sessionExpired, infoMessage=$infoMessage)"
 }
 
 /**
  * Iniciar sesión (CU-02). No navega: con el token guardado en [SessionStore], `App` reemplaza la pila por la pantalla
- * principal.
+ * principal. Al volver del registro (CU-01) arranca con [initialUsername] cargado y, si [accountCreated], con el aviso.
  */
 class LoginViewModel(
     private val authApi: AuthApiService,
     private val sessionStore: SessionStore,
+    initialUsername: String = "",
+    private val accountCreated: Boolean = false,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(LoginUiState())
+    private val _uiState = MutableStateFlow(
+        LoginUiState(
+            username = initialUsername,
+            infoMessage = if (accountCreated) RegisterMessages.ACCOUNT_CREATED else null,
+        ),
+    )
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
     init {
-        // El aviso sigue a SessionStore: aparece si la sesión venció y desaparece al guardar un token nuevo.
+        // El aviso sigue a SessionStore: aparece si la sesión venció y desaparece al guardar un token nuevo. Al volver
+        // del registro no se muestra: ya está el de la cuenta creada, y un solo aviso es más claro. SessionStore no se
+        // toca: sigue siendo la única fuente del vencimiento.
         viewModelScope.launch {
-            sessionStore.expired.collect { expired -> _uiState.update { it.copy(sessionExpired = expired) } }
+            sessionStore.expired.collect { expired ->
+                _uiState.update { it.copy(sessionExpired = expired && !accountCreated) }
+            }
         }
     }
 
@@ -74,7 +87,9 @@ class LoginViewModel(
         if (!state.canSubmit) return
         val request = LoginRequest.of(username = state.username.trim(), password = state.password)
         // La contraseña sale del estado ya, antes del pedido: no queda ni mientras espera ni si la pantalla se cierra.
-        _uiState.update { it.copy(password = "", isSubmitting = true, errorMessage = null, showRetryHint = false) }
+        _uiState.update {
+            it.copy(password = "", isSubmitting = true, errorMessage = null, showRetryHint = false, infoMessage = null)
+        }
         viewModelScope.launch {
             when (val result = authApi.authenticate(request)) {
                 is ApiResult.Success -> {
