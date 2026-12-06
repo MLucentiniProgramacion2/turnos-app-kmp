@@ -5,6 +5,7 @@ import ar.edu.um.programacion2.turnosapp.auth.network.model.Account
 import ar.edu.um.programacion2.turnosapp.auth.network.model.LoginRequest
 import ar.edu.um.programacion2.turnosapp.auth.network.model.RegisterRequest
 import ar.edu.um.programacion2.turnosapp.core.network.ApiResult
+import kotlinx.coroutines.CompletableDeferred
 
 /** Un [AuthApiService] falso para probar los ViewModels: devuelve lo que se le indica y anota lo que recibió. */
 class FakeAuthApiService : AuthApiService {
@@ -15,6 +16,9 @@ class FakeAuthApiService : AuthApiService {
     val registerRequests = mutableListOf<RegisterRequest>()
     val authenticateRequests = mutableListOf<LoginRequest>()
     var accountCalls = 0
+
+    /** Si no es `null`, `account()` espera a que el test la complete: el pedido queda en curso. */
+    var accountGate: CompletableDeferred<Unit>? = null
 
     override suspend fun register(request: RegisterRequest): ApiResult<Unit> {
         registerRequests += request
@@ -28,6 +32,7 @@ class FakeAuthApiService : AuthApiService {
 
     override suspend fun account(): ApiResult<Account> {
         accountCalls++
+        accountGate?.await()
         return accountResult
     }
 }
