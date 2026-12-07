@@ -30,9 +30,11 @@ El detalle (casos de uso, contratos que consume y decisiones DPA-01 a DPA-16) es
 
 ## Estado
 
-- Implementado: registrarse (CU-01), iniciar sesión (CU-02), ver la cuenta y cerrar sesión (CU-03).
-- La pantalla principal tiene tres pestañas: Buscar, Mis reservas y Cuenta. Buscar y Mis reservas todavía muestran
-  "Disponible próximamente".
+- Implementado: registrarse (CU-01), iniciar sesión (CU-02), ver la cuenta y cerrar sesión (CU-03) y buscar
+  profesionales (CU-04) en el servicio de catálogo, con los filtros por categoría, nombre, estado y día y franja en que
+  atiende, y "Cargar más".
+- La pantalla principal tiene tres pestañas: Buscar, Mis reservas y Cuenta. Mis reservas todavía muestra "Disponible
+  próximamente", y tocar un profesional todavía no abre su disponibilidad (CU-05).
 
 ## Requisitos
 

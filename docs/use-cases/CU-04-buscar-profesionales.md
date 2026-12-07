@@ -24,18 +24,27 @@ El usuario abre la pestaña "Buscar", la primera después del login.
    todas. Las ordena por nombre para mostrarlas (el catálogo las da por `id`). Una categoría deshabilitada aparece con
    la marca "(deshabilitada)": un profesional habilitado de esa categoría se puede reservar igual (CU-05 del catálogo:
    la cátedra no tiene un error de hold por categoría deshabilitada).
-2. La app hace una primera búsqueda sin filtros: `GET /api/professionals?page=0&size=20`.
-3. La app muestra la lista: nombre y apellido, categoría y una marca si el profesional está deshabilitado.
+2. La app hace una primera búsqueda sin filtros: `GET /api/professionals?page=0&size=20`. Las categorías y esta
+   búsqueda se piden solo la primera vez que aparece la pestaña: al cambiar de pestaña y volver se conservan los
+   filtros y la lista, y si esa carga falló, queda el error con "Reintentar" (DPA-06).
+3. La app muestra la lista en el orden del catálogo (por `id`), sin reordenarla: reordenar cada página por separado
+   rompería el orden entre páginas. De cada profesional, nombre y apellido, la categoría (con "(deshabilitada)" si lo
+   está) y "No está atendiendo" si el profesional está deshabilitado.
 4. El usuario elige filtros y toca "Buscar":
    - **Categoría:** una del selector o "Todas" (`categoryId`).
-   - **Nombre:** texto libre de hasta 100 caracteres (`name`). Busca dentro de "nombre apellido", sin distinguir
-     mayúsculas.
+   - **Nombre:** texto libre (`name`). El campo no acepta más de 100 caracteres y muestra un contador; se recortan los
+     espacios de los extremos y vacío no se manda. Busca dentro de "nombre apellido", sin distinguir mayúsculas.
    - **Estado:** "Habilitados" (por defecto, sin el parámetro: el catálogo toma `true`) o "Deshabilitados"
      (`enabled=false`).
    - **Disponibilidad:** un día de la semana (`day`, de `MONDAY` a `SUNDAY`, en mayúsculas) y, si quiere, una franja
      desde/hasta (`from`, `to`, como `HH:mm`). Significa "atiende ese día en esa franja según sus horarios semanales",
-     no "tiene turnos libres" (DP-01 del catálogo); el filtro lo dice: "Atiende los...".
-5. La app revisa antes de mandar: la franja necesita un día y "desde" tiene que ser anterior a "hasta".
+     no "tiene turnos libres" (DP-01 del catálogo); el filtro lo dice: "Atiende los...". "Desde" y "hasta" se eligen
+     en menús de media hora, deshabilitados sin día; quitar el día los limpia. Cada punta es opcional y se puede
+     elegir una sola: la franja queda abierta del otro lado. La franja es semiabierta, `[desde, hasta)`, así que
+     "hasta" no ofrece 00:00 ("Cualquier hora" es hasta el final del día).
+5. La app revisa antes de mandar: la franja necesita un día y "desde" tiene que ser anterior a "hasta". El error se ve
+   en vivo debajo de la franja y "Buscar" se deshabilita mientras esté. La regla está en una función pura, aunque con
+   los menús la franja sin día no se pueda armar.
 6. La app manda `GET /api/professionals` con los filtros elegidos, `page=0` y `size=20`, y **reemplaza** la lista.
 7. Si quedan páginas (`page + 1 < totalPages`), la app muestra "Cargar más", que pide la página siguiente con los mismos
    filtros y la **agrega** a la lista (DPA-14).
@@ -44,8 +53,9 @@ El usuario abre la pestaña "Buscar", la primera después del login.
 
 ## Flujos alternativos
 
-- **1a. Las categorías fallan:** la búsqueda funciona igual, sin el filtro de categoría. El selector muestra "No se
-  pudieron cargar las categorías" con "Reintentar".
+- **1a. Las categorías fallan:** la búsqueda funciona igual, sin el filtro de categoría: el selector queda en "Todas".
+  Debajo se muestra "No se pudieron cargar las categorías", con la causa (el mensaje común, que dice qué servicio
+  falló) y "Reintentar".
 - **5a. Franja sin día, o "desde" no anterior a "hasta":** el filtro muestra el error y no se busca. Son las dos reglas
   combinadas del catálogo (`timeRangeHasDay`, `timeRangeOrdered`).
 - **6a. Ningún profesional cumple los filtros:** `200` con la lista vacía. "No hay profesionales con esos filtros".
@@ -54,18 +64,26 @@ El usuario abre la pestaña "Buscar", la primera después del login.
 | Respuesta | Qué ve el usuario |
 | --- | --- |
 | `503 CATALOG_NOT_INITIALIZED` | "El catálogo todavía no está disponible" y, si vino `Retry-After`, "Probá en N segundos", con "Reintentar" |
-| `400 VALIDATION_ERROR` | "Revisá los filtros" (no debería pasar: la app valida antes) |
-| `401` | CU-03 (sesión vencida) |
-| `403` | "No tenés permiso para esta operación" (el catálogo rechaza un token que no es de usuario; no debería pasar) |
-| Sin conexión o sin respuesta (10 s) | "No se pudo conectar con el servicio de catálogo" y "Reintentar". El resto de la app sigue andando: "Mis reservas" depende solo de turnos (enunciado §8) |
+| `400 VALIDATION_ERROR` (solo la búsqueda) | "Revisá los filtros" (no debería pasar: la app valida antes). El `400` de las categorías no trae `code` (`message: error.http.400`) y solo sale con un `enabled` mal escrito, que la app nunca manda: si llegara, cae en el mensaje genérico |
+| `401` (sin cuerpo, solo `WWW-Authenticate`) | CU-03 (sesión vencida) |
+| `403` | "No tenés permiso para esta operación" (el catálogo rechaza un token de servicio o sin `ROLE_USER`/`ROLE_ADMIN`; no debería pasar) |
+| No se pudo conectar | "No se pudo conectar con el servicio de catálogo" y "Reintentar" |
+| Sin respuesta (10 s) | "El servicio de catálogo no respondió" y "Reintentar" |
+
+Con el catálogo caído, el resto de la app sigue andando: "Mis reservas" y la cuenta (`GET /api/account`) dependen
+solo de turnos (enunciado §8).
 
 - **7a. Llega una búsqueda nueva mientras se carga una página:** gana la última; la respuesta vieja se descarta y no se
-  mezclan páginas de dos búsquedas.
+  mezclan páginas de dos búsquedas. "Buscar" queda habilitado durante una carga y cancela la página en curso, sea la
+  primera de otra búsqueda o un "Cargar más". "Cargar más", "Reintentar" y el reinicio de 7b usan los filtros de la
+  última búsqueda hecha, no los que se están editando.
 - **7b. Entre dos páginas cambió la versión del catálogo** (`catalogVersion` distinto del de la página 0): la app
   reinicia la búsqueda desde la página 0 y avisa "El catálogo se actualizó". Es un caso real: la cátedra publica una
   versión cada hora (a los :19) y el profesional 201 cambia de `enabled` (CU-04 del catálogo), así que dos páginas
   pueden ser de versiones distintas y una página podría repetir o saltear profesionales. Comparar `catalogVersion`
-  alcanza porque el catálogo lee la página, los totales y la versión en la misma transacción.
+  alcanza porque el catálogo lee la página, los totales y la versión en la misma transacción. Las categorías no se
+  recargan, así que el selector puede ser de una versión anterior; una categoría que ya no existe da la lista vacía,
+  no un error (CU-05 del catálogo).
 
 ## Postcondiciones
 
@@ -73,15 +91,26 @@ El usuario abre la pestaña "Buscar", la primera después del login.
 
 ## En la app (MVVM)
 
-- **View:** `SearchTab` (Voyager `Tab`), con los filtros arriba y la lista con "Cargar más".
-- **ViewModel:** `SearchViewModel` con `SearchUiState` (categorías, filtros, profesionales, `page`, `totalPages`,
-  `catalogVersion`, `isLoading`, error), `onFilterChanged(...)`, `onSearch()`, `onLoadMore()`, `onRetry()` y
-  `onProfessionalSelected(id)`, que emite el evento de navegación a CU-05. La búsqueda en curso es un `Job` que se
-  cancela si llega otra (7a).
-- **Model:** `CatalogApiService.categories()` y `CatalogApiService.searchProfessionals(filtros, page, size)`. El día
-  de la semana es un enum con `UNKNOWN` por defecto.
-- **Tests del ViewModel:** búsqueda con filtros, "Cargar más" que agrega, la validación de la franja y el reinicio por
-  `catalogVersion` distinto (7b).
+- **View:** `SearchTab` (Voyager `Tab`), con los filtros arriba y la lista con "Cargar más", en un solo `LazyColumn`.
+  Los selectores son un botón con un `DropdownMenu` (API estable de Material 3).
+- **ViewModel:** `SearchViewModel` con `SearchUiState`: las categorías (ordenadas, con su carga y su error), `draft`
+  (los filtros que se están editando), `applied` (los de la última búsqueda hecha), los profesionales, `page`,
+  `totalPages`, `catalogVersion`, `loading`, `searchError`, `failedPage` y `catalogUpdated`, más las propiedades
+  derivadas `timeRangeError`, `canSearch`, `canLoadMore` e `isEmptyResult`. Eventos: `onOpened()`, uno por filtro
+  (`onCategorySelected`, `onNameChanged`, `onStatusSelected`, `onDaySelected`, `onFromSelected`, `onToSelected`),
+  `onSearch()`, `onLoadMore()`, `onRetrySearch()` y `onRetryCategories()`. La carga de páginas en curso es un `Job`
+  que una búsqueda nueva cancela (7a). El paso 8 (`onProfessionalSelected` y la navegación a la disponibilidad) llega
+  con CU-05.
+- **Model:** `CatalogApiService.categories()` y `CatalogApiService.searchProfessionals(query, page, size)`. El día es
+  un enum propio (`Weekday`, de `MONDAY` a `SUNDAY`) **sin `UNKNOWN`**: la app lo manda y nunca lo recibe, así que no
+  hay un valor desconocido que tolerar.
+- **Funciones puras:** la validación de la franja, el armado de la consulta, el límite del nombre, las horas de los
+  menús, el orden de las categorías y los mensajes de error.
+- **Tests:** del `CatalogApiService` con `MockEngine` (los parámetros de cada combinación de filtros, el token y el
+  plazo, la lectura con claves extra y cada error); del ViewModel con un servicio falso (carga inicial, 1a, búsqueda
+  con filtros, "Cargar más" que agrega y desaparece en la última página, franja inválida sin pedido, 7a con una
+  primera página y con un "Cargar más" en curso, el reinicio de 7b, "Cargar más" con filtros editados, lista vacía,
+  el `401` sin mensaje propio y "Reintentar"), y de las funciones puras con tablas de casos.
 
 ## Decisiones del proyecto
 
