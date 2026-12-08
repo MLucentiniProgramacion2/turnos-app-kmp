@@ -20,6 +20,15 @@ data class StartReservationRequest(
 )
 
 /**
+ * El cuerpo de `POST /api/reservation-processes/{id}/phone` (CU-08): el teléfono tal como lo escribió el usuario. Es un
+ * dato personal (DPA-10): [toString] no lo muestra.
+ */
+@Serializable
+data class SubmitPhoneRequest(val phoneNumber: String) {
+    override fun toString(): String = "SubmitPhoneRequest(phoneNumber=***)"
+}
+
+/**
  * Un proceso de reserva de turnos ("El proceso de reserva" en `api-rest.md` de turnos): lo devuelven reservar (CU-06),
  * el estado (CU-07) y el teléfono (CU-08). Los bloques que no corresponden al estado no vienen. No trae el teléfono ni
  * los nombres del paciente: no hay nada que ocultar en su `toString()`.

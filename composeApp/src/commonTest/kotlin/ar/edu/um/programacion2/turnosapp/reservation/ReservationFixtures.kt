@@ -38,6 +38,12 @@ const val REAL_PROCESS_BODY = """{"id":"456b65d7-1cd2-4656-88da-c82af6e05d9c","s
  */
 const val REAL_RESERVATION_IN_PROGRESS_BODY = """{"detail":"Ya tenés una reserva en curso","instance":"/api/reservation-processes","status":409,"title":"Conflict","type":"https://www.jhipster.tech/problem/problem-with-message","code":"RESERVATION_IN_PROGRESS","processId":"f5016787-92d1-4e59-bd15-aa865d2014c0","message":"error.http.409","path":"/api/reservation-processes"}"""
 
+/**
+ * Un `409 RESERVATION_PROCESS_CLOSED` real de `POST .../phone`, medido con `curl` en el issue #9 sobre un proceso ya
+ * vencido: el estado del proceso viene en `processStatus` y `status` es el número HTTP.
+ */
+const val REAL_PROCESS_CLOSED_BODY = """{"detail":"El proceso de reserva ya terminó","instance":"/api/reservation-processes/456b65d7-1cd2-4656-88da-c82af6e05d9c/phone","status":409,"title":"Conflict","type":"https://www.jhipster.tech/problem/problem-with-message","code":"RESERVATION_PROCESS_CLOSED","processStatus":"EXPIRED","message":"error.http.409","path":"/api/reservation-processes/456b65d7-1cd2-4656-88da-c82af6e05d9c/phone"}"""
+
 /** Una semana de 7 días desde [from], todos con [status] salvo los de [overrides]. */
 fun availability(
     from: LocalDate,

@@ -11,9 +11,11 @@ import ar.edu.um.programacion2.turnosapp.core.network.createHttpClient
 import ar.edu.um.programacion2.turnosapp.core.session.SessionStore
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_AVAILABILITY_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_PROCESS_BODY
+import ar.edu.um.programacion2.turnosapp.reservation.REAL_PROCESS_CLOSED_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_RESERVATION_IN_PROGRESS_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.DayStatus
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessStatus
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.SubmitPhoneRequest
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -27,11 +29,6 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
-import kotlinx.coroutines.test.runTest
-import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -40,6 +37,11 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 
 class ReservationApiServiceTest {
 
@@ -343,6 +345,63 @@ class ReservationApiServiceTest {
 
         assertEquals(404, error.status)
         assertEquals("RESERVATION_PROCESS_NOT_FOUND", error.code)
+    }
+
+    @Test
+    fun submitPhonePostsWhatWasWrittenWithTheTokenAndItsTimeout() = runTest {
+        handler = { respond(REAL_PROCESS_BODY, HttpStatusCode.Accepted, jsonHeaders) }
+
+        // Tal como lo escribió el usuario: la normalización que vale es la de turnos.
+        val result = api.submitPhone("process-1", "+54 9 (261) 000-00.00")
+
+        assertIs<ApiResult.Success<*>>(result)
+        val request = requests.single()
+        assertEquals(HttpMethod.Post, request.method)
+        assertEquals("/api/reservation-processes/process-1/phone", request.url.encodedPath)
+        assertEquals("application/json", request.body.contentType?.withoutParameters()?.toString())
+        assertEquals(
+            Json.parseToJsonElement("""{"phoneNumber":"+54 9 (261) 000-00.00"}""").jsonObject,
+            Json.parseToJsonElement((request.body as TextContent).text).jsonObject,
+        )
+        assertEquals("Bearer token-1", request.headers[HttpHeaders.Authorization])
+        assertEquals(Timeouts.PHONE.inWholeMilliseconds, request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis)
+    }
+
+    @Test
+    fun theRealProcessClosedBodyKeepsItsCodeAndTheStatusIsTheHttpOne() = runTest {
+        handler = { respond(REAL_PROCESS_CLOSED_BODY, HttpStatusCode.Conflict, problemHeaders) }
+
+        val error = assertIs<ApiError.Http>((api.submitPhone("process-1", "0000000") as ApiResult.Failure).error)
+
+        assertEquals(409, error.status)
+        assertEquals("RESERVATION_PROCESS_CLOSED", error.code)
+        assertEquals("EXPIRED", error.stringProperty("processStatus"))
+    }
+
+    @Test
+    fun thePhoneNeverGoesToTheLogNorToToString() = runTest {
+        handler = {
+            respond(
+                """{"status":400,"code":"INVALID_PHONE_NUMBER","detail":"El teléfono no tiene el formato que acepta la cátedra"}""",
+                HttpStatusCode.BadRequest,
+                problemHeaders,
+            )
+        }
+
+        api.submitPhone("process-1", "2610000000")
+
+        assertTrue(logs.isNotEmpty())
+        assertTrue(logs.none { "2610000000" in it }, "$logs")
+        assertEquals("SubmitPhoneRequest(phoneNumber=***)", SubmitPhoneRequest("2610000000").toString())
+    }
+
+    @Test
+    fun submitPhoneWithoutAnswerIsNoResponseAndWithoutConnectionIsCouldNotConnect() = runTest {
+        handler = { throw HttpRequestTimeoutException("http://10.0.2.2:8080", Timeouts.PHONE.inWholeMilliseconds) }
+        assertEquals(ApiError.NoResponse(Service.TURNOS), (api.submitPhone("process-1", "0000000") as ApiResult.Failure).error)
+
+        handler = { throw ConnectTimeoutException("connect timeout") }
+        assertEquals(ApiError.CouldNotConnect(Service.TURNOS), (api.submitPhone("process-1", "0000000") as ApiResult.Failure).error)
     }
 
     private fun weekWithStatuses(vararg statuses: String): String {

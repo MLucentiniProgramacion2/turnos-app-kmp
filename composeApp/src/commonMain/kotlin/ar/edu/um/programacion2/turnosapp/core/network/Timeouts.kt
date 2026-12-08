@@ -41,6 +41,13 @@ object Timeouts {
      * responde en milisegundos. Un plazo corto hace que una consulta colgada no atrase a la siguiente.
      */
     val PROCESS: Duration = 5.seconds
+
+    /**
+     * Enviar el teléfono (CU-08). Peor caso en turnos: comprobar el topic de la cátedra (5 s) y esperar la confirmación
+     * del envío (8 s, más que `max.block.ms` + `delivery.timeout.ms`), unos 13 s (`CatedraKafkaProperties` de turnos).
+     * Con efectos: sin respuesta a tiempo es "no sabemos" (DPA-07).
+     */
+    val PHONE: Duration = 20.seconds
 }
 
 /** Pisa el plazo total del pedido (incluye conectar) con el de la operación. */

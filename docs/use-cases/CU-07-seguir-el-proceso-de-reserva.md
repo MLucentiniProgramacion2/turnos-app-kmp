@@ -82,6 +82,14 @@ fuente trae un texto sobre el cierre. La app no lo usa: decide por `closing.reas
 - **3f. La cuenta regresiva llega a cero** con el proceso todavía intermedio: muestra "Venció el tiempo. Esperando la
   respuesta de la cátedra..." y sigue consultando hasta el resultado o hasta el corte (3d). El vencimiento lo decide la
   cátedra (`AppointmentProcessExpired`), no el reloj del teléfono.
+  - **Con el formulario del teléfono a la vista** (`PHONE_REQUESTED` o `PHONE_REJECTED`, CU-08), el formulario sigue
+    y el aviso es otro: "El tiempo para completar la reserva parece haber terminado. Podés intentar enviarlo igual."
+    El reloj del teléfono puede estar adelantado o atrasado; el que decide es turnos
+    (`ReservationProcess.canSubmitPhone`: acepta el teléfono solo si `now.isBefore(expiresAt)`).
+  - **Después de un `409 RESERVATION_EXPIRED`** al enviar el teléfono (CU-08), aunque la cuenta todavía muestre tiempo
+    (reloj atrasado): el formulario no vuelve más, la cuenta deja de verse y quedan "Venció el tiempo para enviar el
+    teléfono" y el texto de arriba. Turnos no cierra el proceso por ese `409`: lo cierra el evento de vencimiento de
+    la cátedra o la reconciliación, y la app sigue consultando hasta eso o hasta el corte (3d).
 - **3g. La pantalla deja de verse** (otra pantalla encima, la app en segundo plano): la consulta se pausa. Al volver,
   consulta en el momento y sigue, si no había cortado.
 - **3h. Un estado que la app no conoce:** se trata como intermedio (DPA-04): "Procesando..." y sigue consultando hasta

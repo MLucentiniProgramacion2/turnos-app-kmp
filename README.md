@@ -30,16 +30,19 @@ El detalle (casos de uso, contratos que consume y decisiones DPA-01 a DPA-16) es
 
 ## Estado
 
-- Implementado: registrarse (CU-01), iniciar sesión (CU-02), ver la cuenta y cerrar sesión (CU-03), buscar
-  profesionales (CU-04) en el servicio de catálogo, con los filtros por categoría, nombre, estado y día y franja en que
-  atiende, y "Cargar más", y consultar los turnos disponibles de un profesional habilitado (CU-05), por semanas desde
-  hoy hasta hoy + 60, con "hoy" en la zona de atención (`America/Argentina/Mendoza`) aunque el teléfono esté en otra,
-  reservar un turno (CU-06) desde su resumen y seguir el proceso de reserva (CU-07): la pantalla del proceso consulta
-  su estado cada 2 s mientras se ve, muestra la cuenta regresiva hasta el vencimiento y el resultado, y corta el
-  seguimiento al minuto de vencido.
+- Implementado:
+  - registrarse (CU-01), iniciar sesión (CU-02) y ver la cuenta y cerrar sesión (CU-03);
+  - buscar profesionales (CU-04) en el servicio de catálogo, con los filtros por categoría, nombre, estado y día y
+    franja en que atiende, y "Cargar más";
+  - consultar los turnos disponibles de un profesional habilitado (CU-05), por semanas desde hoy hasta hoy + 60, con
+    "hoy" en la zona de atención (`America/Argentina/Mendoza`) aunque el teléfono esté en otra;
+  - reservar un turno (CU-06) desde su resumen;
+  - seguir el proceso de reserva (CU-07): la pantalla del proceso consulta su estado cada 2 s mientras se ve, muestra
+    la cuenta regresiva hasta el vencimiento y el resultado, y corta el seguimiento al minuto de vencido;
+  - informar el teléfono (CU-08) cuando se pide o después de un rechazo, con la misma validación que el servicio de
+    turnos.
 - La pantalla principal tiene tres pestañas: Buscar, Mis reservas y Cuenta. Mis reservas todavía muestra "Disponible
-  próximamente". En la pantalla del proceso, el formulario del teléfono (CU-08) todavía no está: cuando la cátedra
-  pide el teléfono, avisa que enviarlo todavía no está disponible.
+  próximamente".
 
 ## Requisitos
 

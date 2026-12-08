@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -19,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -26,6 +29,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -35,9 +40,9 @@ import ar.edu.um.programacion2.turnosapp.core.time.formatCountdown
 import ar.edu.um.programacion2.turnosapp.core.time.formatDayLabelWithYear
 import ar.edu.um.programacion2.turnosapp.core.time.formatTime
 import ar.edu.um.programacion2.turnosapp.core.ui.ErrorNotice
+import ar.edu.um.programacion2.turnosapp.core.ui.LoadingButton
 import ar.edu.um.programacion2.turnosapp.main.MainScreen
 import ar.edu.um.programacion2.turnosapp.main.MainTab
-import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessStatus
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcess
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
@@ -71,6 +76,8 @@ class ReservationProcessScreen(private val processId: String) : Screen {
 
         ReservationProcessContent(
             state = state,
+            onPhoneChanged = viewModel::onPhoneChanged,
+            onSubmitPhone = viewModel::onSubmitPhone,
             onBack = { navigator.pop() },
             onMyReservations = {
                 // El pedido primero, así MainScreen lo encuentra al volver a verse.
@@ -83,13 +90,19 @@ class ReservationProcessScreen(private val processId: String) : Screen {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReservationProcessContent(state: ReservationProcessUiState, onBack: () -> Unit, onMyReservations: () -> Unit) {
+private fun ReservationProcessContent(
+    state: ReservationProcessUiState,
+    onPhoneChanged: (String) -> Unit,
+    onSubmitPhone: () -> Unit,
+    onBack: () -> Unit,
+    onMyReservations: () -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Reserva") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, enabled = state.canLeave) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
                 },
@@ -104,6 +117,10 @@ private fun ReservationProcessContent(state: ReservationProcessUiState, onBack: 
             if (process != null) {
                 AppointmentCard(process)
                 ProcessStatusBlock(state, process)
+                if (state.showPhoneForm) PhoneForm(state, onPhoneChanged, onSubmitPhone)
+                // Fuera del formulario: el resultado de un envío se ve aunque el estado ya no pida el teléfono.
+                val phoneMessage = state.phoneMessage
+                if (phoneMessage != null && state.stop == null) ErrorNotice(message = phoneMessage, onRetry = null)
             }
             when (state.stop) {
                 ProcessStop.NOT_FOUND -> StopNotice(NOT_FOUND_TEXT, onMyReservations)
@@ -144,17 +161,43 @@ private fun ProcessStatusBlock(state: ReservationProcessUiState, process: Reserv
         val remaining = state.remaining
         if (state.showCountdown && remaining != null) {
             Text("Tiempo para completar la reserva: ${formatCountdown(remaining)}", style = MaterialTheme.typography.bodyLarge)
-            if (state.countdownOver) {
-                Text(COUNTDOWN_OVER_TEXT, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            }
         }
-        // El formulario del teléfono llega con CU-08.
-        if (state.stop == null && (process.status == ProcessStatus.PHONE_REQUESTED || process.status == ProcessStatus.PHONE_REJECTED)) {
-            Text(
-                "Enviar el teléfono todavía no está disponible",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        state.timeNotices.forEach {
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/**
+ * CU-08. El campo toma el valor del estado, nunca de `rememberSaveable` (DPA-10: quedaría en el `Bundle` del
+ * sistema). Mientras se envía, el campo ya está vacío y deshabilitado, y "Enviar" muestra el indicador.
+ */
+@Composable
+private fun PhoneForm(state: ReservationProcessUiState, onPhoneChanged: (String) -> Unit, onSubmitPhone: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = state.phone,
+            onValueChange = onPhoneChanged,
+            label = { Text("Teléfono") },
+            singleLine = true,
+            enabled = !state.isSubmittingPhone,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Phone,
+                imeAction = ImeAction.Send,
+                autoCorrectEnabled = false,
+            ),
+            // "Enviar" en el teclado hace lo mismo que el botón.
+            keyboardActions = KeyboardActions(onSend = { if (state.canSubmitPhone) onSubmitPhone() }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        LoadingButton(
+            text = "Enviar",
+            loading = state.isSubmittingPhone,
+            onClick = onSubmitPhone,
+            enabled = state.canSubmitPhone,
+        )
+        if (state.isSubmittingPhone) {
+            Text(SENDING_PHONE_TEXT, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

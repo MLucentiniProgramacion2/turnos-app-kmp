@@ -9,6 +9,7 @@ import ar.edu.um.programacion2.turnosapp.core.time.formatTime
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.Availability
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcess
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.StartReservationRequest
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.SubmitPhoneRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -33,6 +34,12 @@ interface ReservationApiService {
 
     /** `GET /api/reservation-processes/{id}` (CU-07): lee lo guardado en turnos, sin modificar nada. */
     suspend fun process(processId: String): ApiResult<ReservationProcess>
+
+    /**
+     * `POST /api/reservation-processes/{id}/phone` (CU-08): manda el teléfono tal como lo escribió el usuario (la
+     * normalización que vale es la de turnos). El `202` devuelve el proceso.
+     */
+    suspend fun submitPhone(processId: String, phoneNumber: String): ApiResult<ReservationProcess>
 }
 
 /**
@@ -82,6 +89,19 @@ class KtorReservationApiService(
             request = {
                 client.get("$baseUrl/api/reservation-processes/$processId") {
                     requestTimeout(Timeouts.PROCESS)
+                }
+            },
+            read = { it.body<ReservationProcess>() },
+        )
+
+    override suspend fun submitPhone(processId: String, phoneNumber: String): ApiResult<ReservationProcess> =
+        caller.safeCall(
+            service = Service.TURNOS,
+            request = {
+                client.post("$baseUrl/api/reservation-processes/$processId/phone") {
+                    requestTimeout(Timeouts.PHONE)
+                    contentType(ContentType.Application.Json)
+                    setBody(SubmitPhoneRequest(phoneNumber))
                 }
             },
             read = { it.body<ReservationProcess>() },

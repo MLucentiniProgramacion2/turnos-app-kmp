@@ -5,6 +5,7 @@ package ar.edu.um.programacion2.turnosapp.reservation
 import ar.edu.um.programacion2.turnosapp.core.network.ApiResult
 import ar.edu.um.programacion2.turnosapp.reservation.network.ReservationApiService
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.Availability
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessStatus
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcess
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.datetime.LocalDate
@@ -72,8 +73,34 @@ class FakeReservationApiService : ReservationApiService {
     /** El tiempo virtual (en ms) de cada consulta del estado. */
     val processRequestTimes = mutableListOf<Long>()
 
+    /** Como [availabilityGate], para el estado del proceso: deja una consulta en curso. */
+    var processGate: CompletableDeferred<Unit>? = null
+
     override suspend fun process(processId: String): ApiResult<ReservationProcess> {
         processRequestTimes += now()
-        return processResponses.removeFirstOrNull() ?: defaultProcess()
+        val gate = processGate
+        processGate = null
+        val result = processResponses.removeFirstOrNull() ?: defaultProcess()
+        gate?.await()
+        return result
+    }
+
+    /** Las respuestas del envío del teléfono, en orden; si se vacía, el proceso en `PHONE_SUBMITTED`. */
+    val phoneResponses = ArrayDeque<ApiResult<ReservationProcess>>()
+
+    /** Cada teléfono recibido, tal como llegó. */
+    val phoneRequests = mutableListOf<String>()
+
+    /** Como [availabilityGate], para el envío del teléfono. */
+    var phoneGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun submitPhone(processId: String, phoneNumber: String): ApiResult<ReservationProcess> {
+        phoneRequests += phoneNumber
+        val gate = phoneGate
+        phoneGate = null
+        val result = phoneResponses.removeFirstOrNull()
+            ?: ApiResult.Success(reservationProcess(status = ProcessStatus.PHONE_SUBMITTED))
+        gate?.await()
+        return result
     }
 }
