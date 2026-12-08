@@ -165,6 +165,13 @@ flowchart TD
 - **Cada `Screen` usa `uniqueScreenKey`** (los `Tab`, no). Voyager guarda el ViewModel de cada pantalla por su `key`, y
   la `key` por defecto es el nombre de la clase: dos pantallas del mismo tipo compartirían el ViewModel (medido en el
   issue #5).
+- **Los ViewModels de las pestañas los crea `MainScreen`**, fuera del `TabNavigator`, y les llegan a las pestañas por
+  un `CompositionLocal` (`MainTabViewModels`). Así viven en el `ViewModelStore` de `MainScreen`, que dura mientras
+  `MainScreen` está en la pila. Motivo: Voyager compone solo la pantalla de arriba, así que al apilar una de detalle el
+  `TabNavigator` sale de la composición y libera las pestañas; si cada pestaña creara su ViewModel, Buscar perdería
+  los filtros y la lista al volver de la disponibilidad (medido en el issue #9). Al cerrar sesión o vencer, `App`
+  saca `MainScreen` de la pila y los ViewModels se limpian con ella (medido en el issue #9). Crearlos no pide nada:
+  cada pestaña pide al aparecer.
 
 ## Cómo se reparte MVVM
 
@@ -283,7 +290,10 @@ En el emulador, una conexión rechazada falla al instante: los 5 s de conexión 
 
 ### Fechas y horas (DPA-09)
 
-- **"Hoy"** es el de la zona de atención, `America/Argentina/Mendoza` (DPT-10), no el de la zona del teléfono.
+- **"Hoy"** es el de la zona de atención, `America/Argentina/Mendoza` (DPT-10), no el de la zona del teléfono. Se
+  calcula con `kotlinx-datetime` y un `Clock` que cada ViewModel recibe por constructor; la zona es una sola constante
+  (`ATTENTION_ZONE`). Los tests corren con la JVM en UTC, así un uso de la zona del sistema por error falla en
+  cualquier máquina.
 - **Horas en las respuestas:** la app acepta `HH:mm` y `HH:mm:ss` (contrato §4), aunque hoy los dos servicios respondan
   siempre `HH:mm:ss`. Las muestra como `HH:mm`.
 - **Horas en los pedidos:** a turnos, la hora del turno va como `HH:mm`; al catálogo, la franja de la búsqueda también.
@@ -293,8 +303,8 @@ En el emulador, una conexión rechazada falla al instante: los 5 s de conexión 
 
 - El JWT, la contraseña, el teléfono y el motivo de cancelación **nunca** van a un log, a un `toString()` ni a un
   mensaje de error. El plugin `Logging` de Ktor no se instala.
-- La contraseña y el teléfono **se borran del estado** del ViewModel después del pedido, sin excepciones, salga bien o
-  mal. El motivo de cancelación, también.
+- La contraseña y el teléfono **salen del estado** del ViewModel al mandar el pedido (no al terminar), sin
+  excepciones, salga bien o mal. El motivo de cancelación, también.
 - La app no manda ningún id de usuario ni recibe credenciales de la cátedra.
 
 ### Red (DPA-11)
@@ -323,12 +333,12 @@ En el emulador, una conexión rechazada falla al instante: los 5 s de conexión 
 | DPA-07 | **Sin respuesta en una operación con efectos es "no sabemos", no "falló"**, igual que `HOLD_OUTCOME_UNKNOWN`, `PHONE_SUBMISSION_UNCONFIRMED` y `CANCELLATION_OUTCOME_UNKNOWN`. "No se pudo conectar" sí es "no se hizo". La app muestra el "no sabemos" y ofrece reintentar, que es la consulta segura; no consulta sola antes (motivos en CU-06). | CU-06, CU-08, CU-10 |
 | DPA-08 | **Seguimiento del proceso (DPT-04 de turnos):** consulta cada 2 s solo con la pantalla visible; corta en `CONFIRMED` o en un estado final, o al pasar `expiresAt` + 1 minuto, y deriva a "Mis reservas". Sin `expiresAt`, corta a los 12 minutos de abrir la pantalla. Un error en una consulta no corta. La cuenta regresiva usa el reloj del teléfono. | CU-07, CU-08 |
 | DPA-09 | **Fechas:** "hoy" en `America/Argentina/Mendoza`. Disponibilidad por semanas de 7 días desde hoy, sin pasar de hoy + 60, y sin reutilizar una semana ya vista. Horas aceptadas `HH:mm` y `HH:mm:ss`; se muestran y se mandan `HH:mm`. | CU-04, CU-05, CU-06 |
-| DPA-10 | **Datos sensibles:** el JWT, la contraseña, el teléfono y el motivo de cancelación no van a ningún log ni `toString()`. La contraseña, el teléfono y el motivo se borran del estado después del pedido, sin excepciones. | CU-01, CU-02, CU-08, CU-10 |
+| DPA-10 | **Datos sensibles:** el JWT, la contraseña, el teléfono y el motivo de cancelación no van a ningún log ni `toString()`. La contraseña, el teléfono y el motivo salen del estado al mandar el pedido, sin excepciones. | CU-01, CU-02, CU-08, CU-10 |
 | DPA-11 | **Red:** URL base configurables; emulador por `10.0.2.2`, teléfono físico por `adb reverse` y `localhost` (opción de build). HTTP sin TLS solo hacia `10.0.2.2` y `localhost`, garantizado por un control en `ApiConfig` (una URL `http` solo puede ir a esos hosts; con `https` no restringe), porque el motor CIO no respeta `network_security_config.xml` (medido en el issue #5); el archivo queda porque declara la intención y lo respeta cualquier otro cliente. **Limitación del sistema:** sin HTTPS, el enunciado §9 ("proteger la comunicación entre la interfaz y los servicios backend") queda a medias; se documenta en la seguridad del sistema, en el repo [DOCUMENTACION](https://github.com/MLucentiniProgramacion2/DOCUMENTACION). Atenuantes: el tráfico no sale de la computadora (emulador) ni del cable (USB), el JWT vive en memoria y dura 24 h, y la app solo acepta HTTP hacia esos dos hosts. Pasar a TLS solo cambia la URL base y la CA de confianza, sin tocar código de la app. | Todos |
 | DPA-12 | **Un `409` que trae el estado del proceso** (`RESERVATION_PROCESS_CLOSED`, `RESERVATION_NOT_CANCELLABLE`): la app **relee el proceso** (`GET /api/reservation-processes/{id}`) y lo muestra. Turnos manda el estado en `processStatus` (antes era un segundo `status` que chocaba con el de `problem+json`; lo cambió el issue #19 de turnos), pero la app no lo usa: para redibujar la pantalla necesita el proceso entero (`expiresAt`, `confirmation`, `closing`...), no solo el nombre del estado. | CU-08, CU-10 |
 | DPA-13 | **Un texto por estado del día** (DPT-25 de turnos): `NO_SCHEDULE` dice "No atiende este día", `DAY_OVER` "Ya no quedan turnos hoy", `FULLY_BOOKED` "Sin turnos libres" y `AVAILABLE` muestra un botón por turno. Un estado que la app no conoce (`UNKNOWN`) dice "Sin turnos disponibles", el texto neutro. Si ningún día de la semana es `AVAILABLE`, arriba se suma "No hay turnos libres esta semana". | CU-05 |
 | DPA-14 | **Listas paginadas con "Cargar más"**, de a 20, en el orden del backend. La búsqueda se reinicia si cambia `catalogVersion` entre páginas; Mis reservas descarta un `id` repetido. | CU-04, CU-09 |
-| DPA-15 | **Navegación:** Voyager con un `Navigator` raíz; después del login, `MainScreen` con las pestañas Buscar, Mis reservas y Cuenta; las pantallas de detalle se apilan en el `Navigator` raíz. CU-11 entra como sección de la pestaña Cuenta: es lo último que se implementa y lo primero que se recorta. | Todos |
+| DPA-15 | **Navegación:** Voyager con un `Navigator` raíz; después del login, `MainScreen` con las pestañas Buscar, Mis reservas y Cuenta; las pantallas de detalle se apilan en el `Navigator` raíz. Los ViewModels de las pestañas los crea `MainScreen`, para que sobrevivan a que se apile una pantalla encima. CU-11 entra como sección de la pestaña Cuenta: es lo último que se implementa y lo primero que se recorta. | Todos |
 | DPA-16 | **Quién está conectado:** la pestaña Cuenta pide `GET /api/account` a turnos al abrirse y muestra login, nombre y apellido tal como los tiene turnos. No se guarda en `SessionStore` ni se pide en el login. | CU-03 |
 
 ## Pendientes en otros repos

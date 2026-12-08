@@ -8,6 +8,8 @@ androidx-lifecycle = "2.9.4"
 composeMultiplatform = "1.9.0"
 kotlin = "2.2.20"
 kotlinx-coroutines = "1.10.2"
+kotlinx-datetime = "0.8.0"
+desugar-jdk-libs = "2.1.5"
 ktor = "3.3.0"
 voyager = "1.1.0-beta03"
 
@@ -16,6 +18,11 @@ kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotl
 # Tests: no están en el repo de referencia (runTest y el servidor falso de Ktor).
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
+# No está en el repo de referencia: "hoy" en la zona de atención de turnos, fechas y horas (DPA-09, CU-05).
+kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "kotlinx-datetime" }
+# No está en el repo de referencia: kotlinx-datetime usa java.time en Android, que no existe por debajo de la API 26
+# (minSdk 24). El desugaring de Android lo agrega al APK. La 2.1.x pide AGP 8.0 o más.
+android-desugarJdkLibs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugar-jdk-libs" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
 androidx-lifecycle-viewmodelCompose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "androidx-lifecycle" }
 androidx-lifecycle-runtimeCompose = { module = "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose", version.ref = "androidx-lifecycle" }

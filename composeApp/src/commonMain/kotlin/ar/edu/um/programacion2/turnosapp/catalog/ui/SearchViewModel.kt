@@ -44,6 +44,11 @@ data class SearchUiState(
     val failedPage: Int? = null,
     /** Aviso "El catálogo se actualizó" después de un reinicio por versión (7b), hasta la próxima búsqueda. */
     val catalogUpdated: Boolean = false,
+    /**
+     * Evento de una sola vez (paso 8): abrir la disponibilidad de este profesional. La pestaña navega y avisa con
+     * [SearchViewModel.onAvailabilityOpened].
+     */
+    val openAvailability: Long? = null,
 ) {
     /** CU-04, 5a: el error de la franja que se está editando, a la vista mientras exista. */
     val timeRangeError: String? get() = validateTimeRange(draft.day, draft.from, draft.to)
@@ -123,6 +128,17 @@ class SearchViewModel(
         val failedPage = state.failedPage ?: return
         val applied = state.applied ?: return
         if (failedPage == 0) startSearch(applied, catalogUpdated = state.catalogUpdated) else loadNextPage()
+    }
+
+    /** Paso 8: un profesional habilitado abre su disponibilidad; uno deshabilitado no abre nada. */
+    fun onProfessionalSelected(professional: Professional) {
+        if (!professional.enabled) return
+        _uiState.update { it.copy(openAvailability = professional.id) }
+    }
+
+    /** La pestaña ya abrió la disponibilidad: el evento no se repite (por ejemplo, al volver a la pestaña). */
+    fun onAvailabilityOpened() {
+        _uiState.update { it.copy(openAvailability = null) }
     }
 
     fun onRetryCategories() {

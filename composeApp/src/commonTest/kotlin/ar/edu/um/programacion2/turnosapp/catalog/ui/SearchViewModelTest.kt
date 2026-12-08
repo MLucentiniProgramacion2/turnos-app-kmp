@@ -6,6 +6,7 @@ import ar.edu.um.programacion2.turnosapp.catalog.network.model.CategoryList
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.ProfessionalQuery
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.Weekday
 import ar.edu.um.programacion2.turnosapp.catalog.page
+import ar.edu.um.programacion2.turnosapp.catalog.professional
 import ar.edu.um.programacion2.turnosapp.core.network.ApiError
 import ar.edu.um.programacion2.turnosapp.core.network.ApiResult
 import ar.edu.um.programacion2.turnosapp.core.network.Service
@@ -363,5 +364,22 @@ class SearchViewModelTest {
         assertEquals(listOf(0, 1, 1), api.searchRequests.map { it.second })
         assertEquals((1L..22L).toList(), viewModel.ids())
         assertNull(viewModel.uiState.value.failedPage)
+    }
+
+    // --- Paso 8: abrir la disponibilidad ---
+
+    @Test
+    fun anEnabledProfessionalOpensItsAvailabilityOnceAndADisabledOneOpensNothing() = runTest {
+        val viewModel = openedViewModel()
+
+        viewModel.onProfessionalSelected(professional(id = 9, enabled = false))
+        assertNull(viewModel.uiState.value.openAvailability)
+
+        viewModel.onProfessionalSelected(professional(id = 7, enabled = true))
+        assertEquals(7L, viewModel.uiState.value.openAvailability)
+
+        // La pestaña navegó: el evento no se repite al volver.
+        viewModel.onAvailabilityOpened()
+        assertNull(viewModel.uiState.value.openAvailability)
     }
 }

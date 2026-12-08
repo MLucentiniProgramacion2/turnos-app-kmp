@@ -25,8 +25,9 @@ El usuario abre la pestaña "Buscar", la primera después del login.
    la marca "(deshabilitada)": un profesional habilitado de esa categoría se puede reservar igual (CU-05 del catálogo:
    la cátedra no tiene un error de hold por categoría deshabilitada).
 2. La app hace una primera búsqueda sin filtros: `GET /api/professionals?page=0&size=20`. Las categorías y esta
-   búsqueda se piden solo la primera vez que aparece la pestaña: al cambiar de pestaña y volver se conservan los
-   filtros y la lista, y si esa carga falló, queda el error con "Reintentar" (DPA-06).
+   búsqueda se piden solo la primera vez que aparece la pestaña: al cambiar de pestaña y volver, y al volver de una
+   pantalla apilada (la disponibilidad, o "Ir a Mis reservas" y después Buscar), se conservan los filtros y la lista;
+   si esa carga falló, queda el error con "Reintentar" (DPA-06).
 3. La app muestra la lista en el orden del catálogo (por `id`), sin reordenarla: reordenar cada página por separado
    rompería el orden entre páginas. De cada profesional, nombre y apellido, la categoría (con "(deshabilitada)" si lo
    está) y "No está atendiendo" si el profesional está deshabilitado.
@@ -99,8 +100,11 @@ solo de turnos (enunciado §8).
   derivadas `timeRangeError`, `canSearch`, `canLoadMore` e `isEmptyResult`. Eventos: `onOpened()`, uno por filtro
   (`onCategorySelected`, `onNameChanged`, `onStatusSelected`, `onDaySelected`, `onFromSelected`, `onToSelected`),
   `onSearch()`, `onLoadMore()`, `onRetrySearch()` y `onRetryCategories()`. La carga de páginas en curso es un `Job`
-  que una búsqueda nueva cancela (7a). El paso 8 (`onProfessionalSelected` y la navegación a la disponibilidad) llega
-  con CU-05.
+  que una búsqueda nueva cancela (7a). Paso 8: `onProfessionalSelected(professional)` deja el evento de una sola vez
+  `openAvailability` (el `id`) solo si el profesional está habilitado, y la pestaña lo consume con
+  `onAvailabilityOpened()`. Dentro de una pestaña, `LocalNavigator` es el `Navigator` interno del `TabNavigator`
+  (nivel 1, medido en el issue #9); la disponibilidad se apila en su `parent`, el raíz, encima de `MainScreen`. A un
+  profesional deshabilitado no se le pone `onClick`.
 - **Model:** `CatalogApiService.categories()` y `CatalogApiService.searchProfessionals(query, page, size)`. El día es
   un enum propio (`Weekday`, de `MONDAY` a `SUNDAY`) **sin `UNKNOWN`**: la app lo manda y nunca lo recibe, así que no
   hay un valor desconocido que tolerar.
@@ -110,7 +114,8 @@ solo de turnos (enunciado §8).
   plazo, la lectura con claves extra y cada error); del ViewModel con un servicio falso (carga inicial, 1a, búsqueda
   con filtros, "Cargar más" que agrega y desaparece en la última página, franja inválida sin pedido, 7a con una
   primera página y con un "Cargar más" en curso, el reinicio de 7b, "Cargar más" con filtros editados, lista vacía,
-  el `401` sin mensaje propio y "Reintentar"), y de las funciones puras con tablas de casos.
+  el `401` sin mensaje propio y "Reintentar", y el paso 8: un habilitado deja el evento una sola vez y un
+  deshabilitado no), y de las funciones puras con tablas de casos.
 
 ## Decisiones del proyecto
 

@@ -24,10 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import ar.edu.um.programacion2.turnosapp.LocalAppContainer
 import ar.edu.um.programacion2.turnosapp.auth.network.model.Account
 import ar.edu.um.programacion2.turnosapp.core.ui.ErrorNotice
+import ar.edu.um.programacion2.turnosapp.main.LocalMainTabViewModels
 import cafe.adriel.voyager.navigator.tab.Tab
 import cafe.adriel.voyager.navigator.tab.TabOptions
 
@@ -42,8 +41,8 @@ object AccountTab : Tab {
 
     @Composable
     override fun Content() {
-        val container = LocalAppContainer.current
-        val viewModel = viewModel { AccountViewModel(container.authApi, container.sessionStore) }
+        // Lo crea MainScreen, como el de Buscar (DPA-15). Igual pide la cuenta cada vez que aparece (DPA-16).
+        val viewModel = LocalMainTabViewModels.current.account
         val state by viewModel.uiState.collectAsStateWithLifecycle()
 
         // Una vez por aparición, no en cada recomposición: LaunchedEffect(Unit) corre cuando la pestaña entra en la

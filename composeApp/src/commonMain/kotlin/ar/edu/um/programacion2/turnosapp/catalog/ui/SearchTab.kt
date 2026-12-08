@@ -41,17 +41,19 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import ar.edu.um.programacion2.turnosapp.LocalAppContainer
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.Professional
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.Weekday
 import ar.edu.um.programacion2.turnosapp.core.ui.ErrorNotice
+import ar.edu.um.programacion2.turnosapp.main.LocalMainTabViewModels
+import ar.edu.um.programacion2.turnosapp.reservation.ui.AvailabilityScreen
+import cafe.adriel.voyager.navigator.LocalNavigator
+import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.Tab
 import cafe.adriel.voyager.navigator.tab.TabOptions
 
 /**
  * Pestaña Buscar (CU-04): los filtros arriba y la lista con "Cargar más". Solo dibuja el estado y llama al ViewModel.
- * Tocar un profesional todavía no abre nada: la disponibilidad (paso 8) llega con CU-05.
+ * Tocar un profesional habilitado abre su disponibilidad (paso 8, CU-05).
  */
 object SearchTab : Tab {
     override val options: TabOptions
@@ -63,12 +65,22 @@ object SearchTab : Tab {
 
     @Composable
     override fun Content() {
-        val container = LocalAppContainer.current
-        val viewModel = viewModel { SearchViewModel(container.catalogApi) }
+        // Lo crea MainScreen, así sobrevive a que se apile la disponibilidad encima (DPA-15).
+        val viewModel = LocalMainTabViewModels.current.search
         val state by viewModel.uiState.collectAsStateWithLifecycle()
 
         // Una vez por aparición; el ViewModel decide que solo la primera carga (al volver, se conserva todo).
         LaunchedEffect(Unit) { viewModel.onOpened() }
+
+        // Paso 8. Dentro de una pestaña, LocalNavigator es el Navigator interno del TabNavigator; la disponibilidad se
+        // apila en el raíz (su parent), encima de MainScreen, así tapa la barra de pestañas y "atrás" vuelve acá.
+        val navigator = LocalNavigator.currentOrThrow
+        LaunchedEffect(state.openAvailability) {
+            val professionalId = state.openAvailability ?: return@LaunchedEffect
+            val root = requireNotNull(navigator.parent) { "La pestaña tiene que estar dentro del Navigator raíz" }
+            root.push(AvailabilityScreen(professionalId))
+            viewModel.onAvailabilityOpened()
+        }
 
         SearchContent(state = state, viewModel = viewModel)
     }
@@ -104,7 +116,7 @@ private fun SearchContent(state: SearchUiState, viewModel: SearchViewModel) {
 
         // Sin `key`: la lista viene de una sola versión del catálogo y ordenada por id, pero una key repetida haría
         // fallar a LazyColumn, y la posición alcanza para una lista que solo crece al final.
-        items(state.professionals) { ProfessionalRow(it) }
+        items(state.professionals) { ProfessionalRow(it, onClick = { viewModel.onProfessionalSelected(it) }) }
 
         // La carga y el error van debajo de la lista: en la página 0 la lista está vacía y quedan bajo los filtros.
         if (state.loading != null) {
@@ -254,19 +266,27 @@ private fun <T> SelectField(
     }
 }
 
+/** Un profesional. Solo uno habilitado se puede tocar (paso 8); a uno deshabilitado no se le pone `onClick`. */
 @Composable
-private fun ProfessionalRow(professional: Professional) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("${professional.firstName} ${professional.lastName}", style = MaterialTheme.typography.titleMedium)
-            Text(
-                categoryLabel(professional.category.name, professional.category.enabled),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            if (!professional.enabled) {
-                // Se ve pero no se puede reservar: turnos respondería PROFESSIONAL_DISABLED (CU-04, paso 8).
-                Text("No está atendiendo", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            }
+private fun ProfessionalRow(professional: Professional, onClick: () -> Unit) {
+    if (professional.enabled) {
+        Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) { ProfessionalInfo(professional) }
+    } else {
+        Card(modifier = Modifier.fillMaxWidth()) { ProfessionalInfo(professional) }
+    }
+}
+
+@Composable
+private fun ProfessionalInfo(professional: Professional) {
+    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("${professional.firstName} ${professional.lastName}", style = MaterialTheme.typography.titleMedium)
+        Text(
+            categoryLabel(professional.category.name, professional.category.enabled),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (!professional.enabled) {
+            // Se ve pero no se puede reservar: turnos respondería PROFESSIONAL_DISABLED (CU-04, paso 8).
+            Text("No está atendiendo", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
     }
 }

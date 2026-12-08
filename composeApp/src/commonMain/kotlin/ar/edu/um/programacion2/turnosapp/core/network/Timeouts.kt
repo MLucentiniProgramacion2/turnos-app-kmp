@@ -22,6 +22,32 @@ object Timeouts {
 
     /** Búsqueda de profesionales y categorías: son locales del catálogo (CU-04). */
     val CATALOG: Duration = 10.seconds
+
+    /**
+     * Disponibilidad (CU-05). Peor caso en turnos: el catálogo (2 s de conexión + 5 s de respuesta) más las ocupaciones
+     * de la cátedra (2 s + 5 s), unos 14 s (`application.yml` de turnos: `catalogo.api.*` y `catedra.api.*`).
+     */
+    val AVAILABILITY: Duration = 20.seconds
+
+    /**
+     * Reservar (CU-06). Peor caso en turnos: el catálogo (2 s + 5 s), crear el hold en la cátedra (2 s + 5 s) y
+     * confirmarlo (2 s + 5 s), unos 21 s (`catalogo.api.*` y `catedra.api.*` de su `application.yml`). Con efectos: sin
+     * respuesta a tiempo es "no sabemos" (DPA-07).
+     */
+    val START_RESERVATION: Duration = 30.seconds
+
+    /**
+     * El estado de un proceso (CU-07), cada 2 s. Turnos lee solo lo guardado, sin llamar al catálogo ni a la cátedra:
+     * responde en milisegundos. Un plazo corto hace que una consulta colgada no atrase a la siguiente.
+     */
+    val PROCESS: Duration = 5.seconds
+
+    /**
+     * Enviar el teléfono (CU-08). Peor caso en turnos: comprobar el topic de la cátedra (5 s) y esperar la confirmación
+     * del envío (8 s, más que `max.block.ms` + `delivery.timeout.ms`), unos 13 s (`CatedraKafkaProperties` de turnos).
+     * Con efectos: sin respuesta a tiempo es "no sabemos" (DPA-07).
+     */
+    val PHONE: Duration = 20.seconds
 }
 
 /** Pisa el plazo total del pedido (incluye conectar) con el de la operación. */

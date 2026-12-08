@@ -81,6 +81,15 @@ El usuario toca un turno libre en la disponibilidad (CU-05).
 - **4f. No se pudo conectar con turnos:** el pedido no llegó. "No se pudo conectar con el servicio de turnos. No se
   reservó" y "Reintentar".
 
+**La app pierde el pedido:**
+
+- **4g. El usuario sale con el "atrás" del sistema durante el pedido, o Android destruye la actividad:** el pedido se
+  cancela en la app sin saber si llegó a turnos (el ViewModel y su `viewModelScope` se pierden). Cómo se recupera el
+  usuario: si vuelve al resumen (restaurado por Voyager) y reserva de nuevo, turnos devuelve `200` con el mismo
+  proceso (DPT-17); si vuelve a la disponibilidad, el turno ya no aparece si se reservó, y al elegir otro recibe `409
+  RESERVATION_IN_PROGRESS` con "Ver la reserva en curso" (medido en el issue #9). "Volver" y la flecha del resumen
+  quedan deshabilitados mientras hay un pedido en curso, así la pantalla no ofrece esa salida.
+
 ## Postcondiciones
 
 - **De éxito:** existe un proceso en turnos y la app lo está siguiendo (CU-07).
@@ -89,13 +98,34 @@ El usuario toca un turno libre en la disponibilidad (CU-05).
 
 ## En la app (MVVM)
 
-- **View:** `ConfirmReservationScreen(professional, date, startTime, endTime)`.
-- **ViewModel:** `ConfirmReservationViewModel` con `ConfirmReservationUiState` (turno, `isSubmitting`, error con las
-  acciones que ofrece), `onReserve()` y un evento de navegación de una sola vez ("abrir el proceso `id`", "volver a la
-  disponibilidad y recargarla", "volver a la búsqueda", "ir a Mis reservas"). La pantalla navega al recibirlo.
-- **Model:** `ReservationApiService.startReservation(StartReservationRequest)`. El `202` y el `200` llevan a lo mismo.
-- **Tests del ViewModel:** `202`, `200`, `409 RESERVATION_IN_PROGRESS` con y sin `processId`, `503
-  HOLD_OUTCOME_UNKNOWN`, sin respuesta (plazo vencido) y sin conexión.
+- **View:** `ConfirmReservationScreen(slot)`, apilada encima de la disponibilidad. `slot` es un `ChosenSlot` (id,
+  nombre y categoría del profesional, fecha y horas de inicio y fin), serializable para que Voyager pueda restaurar la
+  pantalla. Al recibir el proceso, la pantalla se **reemplaza** (`replace`) por `ReservationProcessScreen(processId)`.
+  Mientras hay un pedido en curso, "Volver" y la flecha quedan deshabilitados: salir cancelaría el pedido sin saber si
+  llegó a turnos (el "atrás" del sistema sigue andando: ver 4g).
+- **ViewModel:** `ConfirmReservationViewModel` con `ConfirmReservationUiState` (el turno, `isSubmitting`, el error con
+  sus acciones y el evento de una sola vez `openProcess`, más la derivada `canReserve`). `onReserve()` sirve para
+  "Reservar" y para "Reintentar"; un segundo toque con un pedido en curso o con el proceso por abrir no manda nada.
+  `onProcessOpened()` consume el evento. Las acciones de un error las resuelve la pantalla, porque son solo
+  navegación: "Elegir otro" y "Volver" son `pop()` (la disponibilidad se recarga al aparecer, CU-05 paso 6), "Ver la
+  reserva en curso" reemplaza el resumen por el proceso, y "Ver mis reservas" y "Volver a la búsqueda" piden la
+  pestaña con `MainTabRequests` y vuelven a `MainScreen` (`popUntil`).
+- **`MainTabRequests`** (en el `AppContainer`): una pantalla de detalle pide una pestaña y `MainScreen` la elige al
+  volver a verse. El pedido guarda la sesión en la que se hizo: si se cerró, venció o hay otro login, se descarta.
+- **Model:** `ReservationApiService.startReservation(professionalId, date, startTime)`, que manda la hora con
+  `formatTime` (`HH:mm`) y devuelve el proceso (por ahora el DTO declara solo el `id`; el resto llega con CU-07). El
+  `202` y el `200` llevan a lo mismo. Plazo de 30 s (DPA-05): el peor caso en turnos es el catálogo, crear el hold y
+  confirmarlo, cada uno con 2 s de conexión y 5 s de respuesta (unos 21 s).
+- **Traducción de errores:** `confirmReservationFailure(error)` es una función pura con la tabla de arriba. Dos casos
+  que la tabla no nombra: un `2xx` que no se puede leer es "No sabemos si la reserva se inició" (turnos respondió que lo
+  hizo), y un `code` desconocido muestra el mensaje genérico con "Reintentar" (seguro por DPT-17) y "Ver mis reservas".
+  Un `500` se trata como 4e con o sin `code`.
+- **Tests:** del `ApiService` con `MockEngine` (el cuerpo con la hora `HH:mm` aunque llegue con segundos, el token y
+  el plazo; el `202` y el `200` con el proceso real medido; el `409` con `processId`; sin respuesta y sin conexión); de
+  la traducción, con todas las filas de la tabla, el `401` y `code` desconocidos; del ViewModel (`202`/`200`, doble
+  toque con un solo pedido, `409 RESERVATION_IN_PROGRESS` con y sin `processId`, `503 HOLD_OUTCOME_UNKNOWN`, sin
+  respuesta y el reintento con el mismo turno, sin conexión sin reintento automático, y el `401` sin mensaje); y de
+  `MainTabRequests` (se atiende una vez, se descarta al cerrarse o vencer la sesión y no pasa a otro login).
 
 ## Decisiones del proyecto
 
