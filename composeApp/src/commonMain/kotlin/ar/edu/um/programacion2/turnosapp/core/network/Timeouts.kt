@@ -28,6 +28,13 @@ object Timeouts {
      * de la cátedra (2 s + 5 s), unos 14 s (`application.yml` de turnos: `catalogo.api.*` y `catedra.api.*`).
      */
     val AVAILABILITY: Duration = 20.seconds
+
+    /**
+     * Reservar (CU-06). Peor caso en turnos: el catálogo (2 s + 5 s), crear el hold en la cátedra (2 s + 5 s) y
+     * confirmarlo (2 s + 5 s), unos 21 s (`catalogo.api.*` y `catedra.api.*` de su `application.yml`). Con efectos: sin
+     * respuesta a tiempo es "no sabemos" (DPA-07).
+     */
+    val START_RESERVATION: Duration = 30.seconds
 }
 
 /** Pisa el plazo total del pedido (incluye conectar) con el de la operación. */

@@ -8,6 +8,8 @@ import ar.edu.um.programacion2.turnosapp.core.network.Timeouts
 import ar.edu.um.programacion2.turnosapp.core.network.createHttpClient
 import ar.edu.um.programacion2.turnosapp.core.session.SessionStore
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_AVAILABILITY_BODY
+import ar.edu.um.programacion2.turnosapp.reservation.REAL_PROCESS_BODY
+import ar.edu.um.programacion2.turnosapp.reservation.REAL_RESERVATION_IN_PROGRESS_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.DayStatus
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -20,10 +22,13 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -198,6 +203,67 @@ class ReservationApiServiceTest {
 
         handler = { throw ConnectTimeoutException("connect timeout") }
         assertEquals(ApiError.CouldNotConnect(Service.TURNOS), (api.availability(202, from, to) as ApiResult.Failure).error)
+    }
+
+    private val appointmentDate = LocalDate(2027, 1, 12)
+
+    @Test
+    fun startReservationPostsTheSlotWithTheHourAsHhMmTheTokenAndItsTimeout() = runTest {
+        handler = { respond(REAL_PROCESS_BODY, HttpStatusCode.Accepted, jsonHeaders) }
+
+        // La hora del turno llega del DTO con segundos (11:30:00); a turnos va como HH:mm (DPA-09).
+        api.startReservation(professionalId = 202, date = appointmentDate, startTime = LocalTime(11, 30, 0))
+
+        val request = requests.single()
+        assertEquals(HttpMethod.Post, request.method)
+        assertEquals("/api/reservation-processes", request.url.encodedPath)
+        assertEquals("application/json", request.body.contentType?.withoutParameters()?.toString())
+        assertEquals(
+            Json.parseToJsonElement("""{"professionalId":202,"date":"2027-01-12","startTime":"11:30"}""").jsonObject,
+            Json.parseToJsonElement((request.body as TextContent).text).jsonObject,
+        )
+        assertEquals("Bearer token-1", request.headers[HttpHeaders.Authorization])
+        assertEquals(
+            Timeouts.START_RESERVATION.inWholeMilliseconds,
+            request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis,
+        )
+    }
+
+    @Test
+    fun a202AndA200BothGiveTheProcess() = runTest {
+        for (status in listOf(HttpStatusCode.Accepted, HttpStatusCode.OK)) {
+            handler = { respond(REAL_PROCESS_BODY, status, jsonHeaders) }
+
+            val process = (api.startReservation(202, appointmentDate, LocalTime(11, 30)) as ApiResult.Success).value
+
+            assertEquals("456b65d7-1cd2-4656-88da-c82af6e05d9c", process.id)
+        }
+    }
+
+    @Test
+    fun aReservationInProgressKeepsTheProcessIdOfTheOtherProcess() = runTest {
+        handler = { respond(REAL_RESERVATION_IN_PROGRESS_BODY, HttpStatusCode.Conflict, problemHeaders) }
+
+        val error = assertIs<ApiError.Http>((api.startReservation(202, appointmentDate, LocalTime(11, 30)) as ApiResult.Failure).error)
+
+        assertEquals(409, error.status)
+        assertEquals("RESERVATION_IN_PROGRESS", error.code)
+        assertEquals("f5016787-92d1-4e59-bd15-aa865d2014c0", error.stringProperty("processId"))
+    }
+
+    @Test
+    fun startReservationWithoutAnswerIsNoResponseAndWithoutConnectionIsCouldNotConnect() = runTest {
+        handler = { throw HttpRequestTimeoutException("http://10.0.2.2:8080", Timeouts.START_RESERVATION.inWholeMilliseconds) }
+        assertEquals(
+            ApiError.NoResponse(Service.TURNOS),
+            (api.startReservation(202, appointmentDate, LocalTime(11, 30)) as ApiResult.Failure).error,
+        )
+
+        handler = { throw ConnectTimeoutException("connect timeout") }
+        assertEquals(
+            ApiError.CouldNotConnect(Service.TURNOS),
+            (api.startReservation(202, appointmentDate, LocalTime(11, 30)) as ApiResult.Failure).error,
+        )
     }
 
     private fun weekWithStatuses(vararg statuses: String): String {

@@ -68,6 +68,12 @@ class AvailabilityScreen(private val professionalId: Long) : Screen {
         // carga, recarga o no pide nada (CU-05, paso 6).
         LaunchedEffect(Unit) { viewModel.onShown() }
 
+        LaunchedEffect(state.openConfirmation) {
+            val chosen = state.openConfirmation ?: return@LaunchedEffect
+            navigator.push(ConfirmReservationScreen(chosen))
+            viewModel.onConfirmationOpened()
+        }
+
         AvailabilityContent(state = state, viewModel = viewModel, onBack = { navigator.pop() })
     }
 }
@@ -139,7 +145,9 @@ private fun AvailabilityContent(state: AvailabilityUiState, viewModel: Availabil
                     )
                 }
             }
-            items(state.days, key = { it.date.toString() }) { day -> DayCard(day) }
+            items(state.days, key = { it.date.toString() }) { day ->
+                DayCard(day, onSlotSelected = { slot -> viewModel.onSlotSelected(day.date, slot) })
+            }
         }
     }
 }
@@ -165,7 +173,7 @@ private fun WeekBar(state: AvailabilityUiState, viewModel: AvailabilityViewModel
 }
 
 @Composable
-private fun DayCard(day: AvailabilityDay) {
+private fun DayCard(day: AvailabilityDay, onSlotSelected: (Slot) -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(formatDayLabel(day.date), style = MaterialTheme.typography.titleMedium)
@@ -173,20 +181,20 @@ private fun DayCard(day: AvailabilityDay) {
             if (text != null) {
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                SlotGrid(day.slots)
+                SlotGrid(day.slots, onSlotSelected)
             }
         }
     }
 }
 
-/** Un botón por turno, de a tres por fila. El toque abre el resumen de la reserva con CU-06. */
+/** Un botón por turno, de a tres por fila. El toque abre el resumen de la reserva (CU-06). */
 @Composable
-private fun SlotGrid(slots: List<Slot>) {
+private fun SlotGrid(slots: List<Slot>, onSlotSelected: (Slot) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         slots.chunked(SLOTS_PER_ROW).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { slot ->
-                    OutlinedButton(onClick = {}, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
+                    OutlinedButton(onClick = { onSlotSelected(slot) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(4.dp)) {
                         Text("${formatTime(slot.startTime)} – ${formatTime(slot.endTime)}", style = MaterialTheme.typography.bodySmall)
                     }
                 }

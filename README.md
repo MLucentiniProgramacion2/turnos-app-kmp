@@ -33,9 +33,10 @@ El detalle (casos de uso, contratos que consume y decisiones DPA-01 a DPA-16) es
 - Implementado: registrarse (CU-01), iniciar sesión (CU-02), ver la cuenta y cerrar sesión (CU-03), buscar
   profesionales (CU-04) en el servicio de catálogo, con los filtros por categoría, nombre, estado y día y franja en que
   atiende, y "Cargar más", y consultar los turnos disponibles de un profesional habilitado (CU-05), por semanas desde
-  hoy hasta hoy + 60, con "hoy" en la zona de atención (`America/Argentina/Mendoza`) aunque el teléfono esté en otra.
+  hoy hasta hoy + 60, con "hoy" en la zona de atención (`America/Argentina/Mendoza`) aunque el teléfono esté en otra,
+  y reservar un turno (CU-06) desde su resumen.
 - La pantalla principal tiene tres pestañas: Buscar, Mis reservas y Cuenta. Mis reservas todavía muestra "Disponible
-  próximamente", y tocar un turno todavía no abre la reserva (CU-06).
+  próximamente", y la pantalla del proceso de reserva solo muestra que la reserva se inició: el seguimiento es CU-07.
 
 ## Requisitos
 

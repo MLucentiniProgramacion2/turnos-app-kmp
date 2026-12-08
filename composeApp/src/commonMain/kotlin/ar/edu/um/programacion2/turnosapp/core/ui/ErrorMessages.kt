@@ -33,7 +33,7 @@ private fun httpMessage(error: ApiError.Http, service: String): String = when {
 }
 
 /** "Probá en N segundos" si vino `Retry-After`; si no, el texto sin tiempo. */
-private fun retryAfterText(seconds: Long?, withoutTime: String): String = when {
+internal fun retryAfterText(seconds: Long?, withoutTime: String): String = when {
     seconds == null || seconds <= 0 -> withoutTime
     seconds == 1L -> "Probá en 1 segundo"
     else -> "Probá en $seconds segundos"

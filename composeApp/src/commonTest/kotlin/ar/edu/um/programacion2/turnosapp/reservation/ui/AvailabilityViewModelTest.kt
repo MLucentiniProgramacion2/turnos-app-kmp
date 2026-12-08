@@ -9,6 +9,7 @@ import ar.edu.um.programacion2.turnosapp.core.time.FakeClock
 import ar.edu.um.programacion2.turnosapp.reservation.FakeReservationApiService
 import ar.edu.um.programacion2.turnosapp.reservation.availability
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.DayStatus
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.Slot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -293,5 +295,29 @@ class AvailabilityViewModelTest {
         viewModel.onShown()
         advanceUntilIdle()
         assertEquals(1, api.availabilityRequests.size)
+    }
+
+    @Test
+    fun touchingASlotOpensItsSummaryOnceWithTheProfessionalOfTheLastAnswer() = runTest {
+        val viewModel = shownViewModel()
+        val tuesday = LocalDate(2026, 12, 8)
+
+        viewModel.onSlotSelected(tuesday, Slot(LocalTime(11, 30), LocalTime(12, 0)))
+
+        assertEquals(
+            ChosenSlot(202, "Martin Rivas", "Cardiologia", tuesday, LocalTime(11, 30), LocalTime(12, 0)),
+            viewModel.uiState.value.openConfirmation,
+        )
+        viewModel.onConfirmationOpened()
+        assertNull(viewModel.uiState.value.openConfirmation)
+    }
+
+    @Test
+    fun withoutAProfessionalYetASlotOpensNothing() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onSlotSelected(LocalDate(2026, 12, 8), Slot(LocalTime(11, 30), LocalTime(12, 0)))
+
+        assertNull(viewModel.uiState.value.openConfirmation)
     }
 }

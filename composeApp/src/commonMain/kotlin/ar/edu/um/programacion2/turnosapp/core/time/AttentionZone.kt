@@ -33,6 +33,9 @@ fun formatTime(time: LocalTime): String = "${twoDigits(time.hour)}:${twoDigits(t
 /** Una fecha corta con el día de la semana, como "Mar 15/12" (CU-05, paso 4). */
 fun formatDayLabel(date: LocalDate): String = "${weekdayAbbreviation(date.dayOfWeek)} ${formatShortDate(date)}"
 
+/** Una fecha con el día de la semana y el año, como "Mar 12/1/2027": en el resumen de la reserva, que puede ser del año siguiente. */
+fun formatDayLabelWithYear(date: LocalDate): String = "${formatDayLabel(date)}/${date.year}"
+
 /** Una fecha como "15/12", sin el año. */
 fun formatShortDate(date: LocalDate): String = "${date.day}/${date.month.number}"
 

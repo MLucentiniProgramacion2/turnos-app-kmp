@@ -5,17 +5,31 @@ import ar.edu.um.programacion2.turnosapp.core.network.ApiResult
 import ar.edu.um.programacion2.turnosapp.core.network.Service
 import ar.edu.um.programacion2.turnosapp.core.network.Timeouts
 import ar.edu.um.programacion2.turnosapp.core.network.requestTimeout
+import ar.edu.um.programacion2.turnosapp.core.time.formatTime
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.Availability
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcess
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.StartReservationRequest
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 /** Disponibilidad y procesos de reserva en el servicio de turnos (CU-05 a CU-08 de la app). */
 interface ReservationApiService {
     /** `GET /api/professionals/{professionalId}/availability?from=&to=`, con las fechas como `yyyy-MM-dd` (CU-05). */
     suspend fun availability(professionalId: Long, from: LocalDate, to: LocalDate): ApiResult<Availability>
+
+    /**
+     * `POST /api/reservation-processes` (CU-06): inicia la reserva del turno, con la hora como `HH:mm`. El `202` (proceso
+     * nuevo) y el `200` (ya había uno para ese mismo turno, DPT-17) devuelven lo mismo: el proceso.
+     */
+    suspend fun startReservation(professionalId: Long, date: LocalDate, startTime: LocalTime): ApiResult<ReservationProcess>
 }
 
 /**
@@ -40,5 +54,22 @@ class KtorReservationApiService(
                 }
             },
             read = { it.body<Availability>() },
+        )
+
+    override suspend fun startReservation(
+        professionalId: Long,
+        date: LocalDate,
+        startTime: LocalTime,
+    ): ApiResult<ReservationProcess> =
+        caller.safeCall(
+            service = Service.TURNOS,
+            request = {
+                client.post("$baseUrl/api/reservation-processes") {
+                    requestTimeout(Timeouts.START_RESERVATION)
+                    contentType(ContentType.Application.Json)
+                    setBody(StartReservationRequest(professionalId, date, formatTime(startTime)))
+                }
+            },
+            read = { it.body<ReservationProcess>() },
         )
 }

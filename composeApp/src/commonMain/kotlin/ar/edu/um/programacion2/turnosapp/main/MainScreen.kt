@@ -10,7 +10,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import ar.edu.um.programacion2.turnosapp.LocalAppContainer
 import ar.edu.um.programacion2.turnosapp.account.ui.AccountTab
 import ar.edu.um.programacion2.turnosapp.catalog.ui.SearchTab
 import cafe.adriel.voyager.core.screen.Screen
@@ -23,8 +27,9 @@ import cafe.adriel.voyager.navigator.tab.TabNavigator
 
 /**
  * La pantalla principal después del login (DPA-15): un `TabNavigator` con Buscar, Mis reservas y Cuenta, como el
- * `MainNavigationScreen` del repo de referencia. Las pantallas de detalle se van a apilar en el `Navigator` raíz,
- * encima de esta.
+ * `MainNavigationScreen` del repo de referencia. Las pantallas de detalle se apilan en el `Navigator` raíz, encima de
+ * esta. Una pantalla de detalle pide una pestaña con `MainTabRequests` (por ejemplo, "Ver mis reservas"), y esta la
+ * elige al volver a verse.
  */
 class MainScreen : Screen {
     // Voyager guarda el ViewModel por key, y la key por defecto es el nombre de la clase: dos MainScreen compartirían
@@ -42,6 +47,8 @@ class MainScreen : Screen {
     @Composable
     private fun Tabs() {
         val tabs: List<Tab> = listOf(SearchTab, MyReservationsTab, AccountTab)
+        val tabRequests = LocalAppContainer.current.mainTabRequests
+        val pendingTab by tabRequests.pending.collectAsStateWithLifecycle()
         TabNavigator(
             tab = SearchTab,
             // Libera las pestañas cada vez que el TabNavigator sale de la composición (al cerrar sesión, y también al
@@ -49,6 +56,11 @@ class MainScreen : Screen {
             // ninguna pestaña conserve su estado de un usuario al siguiente (medido en el issue #5).
             tabDisposable = { TabDisposable(navigator = it, tabs = tabs) },
         ) { tabNavigator ->
+            // Corre al volver a verse con un pedido sin atender, y si llega uno mientras está a la vista.
+            LaunchedEffect(pendingTab) {
+                if (pendingTab == null) return@LaunchedEffect
+                tabRequests.take()?.let { tabNavigator.current = tabFor(it) }
+            }
             Scaffold(
                 topBar = {
                     TopAppBar(title = { Text(tabNavigator.current.options.title) })
@@ -72,4 +84,10 @@ class MainScreen : Screen {
             }
         }
     }
+}
+
+private fun tabFor(tab: MainTab): Tab = when (tab) {
+    MainTab.SEARCH -> SearchTab
+    MainTab.RESERVATIONS -> MyReservationsTab
+    MainTab.ACCOUNT -> AccountTab
 }

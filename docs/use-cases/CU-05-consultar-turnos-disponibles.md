@@ -100,8 +100,9 @@ distinga "no atiende" de "está todo ocupado" (DPT-25). La app muestra el motivo
 - **ViewModel:** `AvailabilityViewModel` con `AvailabilityUiState` (la semana, el profesional, los días, `isLoading`,
   el error con su acción, y las derivadas `canGoPrevious`, `canGoNext` y `noFreeSlotsThisWeek`), `onShown()`,
   `onPreviousWeek()`, `onNextWeek()` y `onRetry()`. La semana se guarda como índice. La carga en curso es un `Job` que
-  un cambio de semana cancela. Recibe por constructor un `Clock` (`kotlin.time.Clock`) para calcular "hoy";
-  `onSlotSelected(slot)`, que emite el evento de navegación a CU-06, llega con CU-06.
+  un cambio de semana cancela. Recibe por constructor un `Clock` (`kotlin.time.Clock`) para calcular "hoy".
+  `onSlotSelected(date, slot)` deja el evento de una sola vez `openConfirmation` (el `ChosenSlot`, con el profesional
+  de la última respuesta) y la pantalla apila el resumen de CU-06; `onConfirmationOpened()` lo consume.
 - **Model:** `ReservationApiService.availability(professionalId, from, to)`. Las fechas y horas del DTO son `LocalDate`
   y `LocalTime` de `kotlinx-datetime` (las horas aceptan `HH:mm` y `HH:mm:ss`). El `status` de cada día es un enum con
   `UNKNOWN` por defecto.

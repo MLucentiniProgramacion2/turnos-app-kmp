@@ -10,12 +10,14 @@ import ar.edu.um.programacion2.turnosapp.reservation.network.ReservationApiServi
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.AvailabilityDay
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.AvailabilityProfessional
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.DayStatus
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.Slot
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -30,6 +32,8 @@ data class AvailabilityUiState(
     val isLoading: Boolean = false,
     /** El error de la última carga, con su acción. Una falla es una falla aunque no tenga mensaje (el 401). */
     val failure: AvailabilityFailure? = null,
+    /** Evento de una sola vez: abrir el resumen de este turno (CU-06). La pantalla lo consume. */
+    val openConfirmation: ChosenSlot? = null,
 ) {
     val canGoPrevious: Boolean get() = week?.hasPrevious == true
     val canGoNext: Boolean get() = week?.hasNext == true
@@ -86,6 +90,25 @@ class AvailabilityViewModel(
         val week = _uiState.value.week ?: return
         if (!week.hasNext) return
         load(index = week.index + 1, keepDays = false)
+    }
+
+    /** El usuario tocó un turno libre: abre su resumen (CU-06), con el profesional de la última respuesta. */
+    fun onSlotSelected(date: LocalDate, slot: Slot) {
+        val professional = _uiState.value.professional ?: return
+        val chosen = ChosenSlot(
+            professionalId = professional.id,
+            professionalName = "${professional.firstName} ${professional.lastName}",
+            categoryName = professional.category.name,
+            date = date,
+            startTime = slot.startTime,
+            endTime = slot.endTime,
+        )
+        _uiState.update { it.copy(openConfirmation = chosen) }
+    }
+
+    /** La pantalla ya abrió el resumen. */
+    fun onConfirmationOpened() {
+        _uiState.update { it.copy(openConfirmation = null) }
     }
 
     /** "Reintentar": repite la semana que falló. */

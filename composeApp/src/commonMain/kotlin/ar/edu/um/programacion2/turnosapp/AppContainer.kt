@@ -13,6 +13,7 @@ import ar.edu.um.programacion2.turnosapp.core.network.AppLogger
 import ar.edu.um.programacion2.turnosapp.core.network.ConsoleLogger
 import ar.edu.um.programacion2.turnosapp.core.network.createHttpClient
 import ar.edu.um.programacion2.turnosapp.core.session.SessionStore
+import ar.edu.um.programacion2.turnosapp.main.MainTabRequests
 import ar.edu.um.programacion2.turnosapp.reservation.network.KtorReservationApiService
 import ar.edu.um.programacion2.turnosapp.reservation.network.ReservationApiService
 import io.ktor.client.HttpClient
@@ -39,6 +40,9 @@ class AppContainer(
     val clock: Clock = Clock.System
 
     val sessionStore: SessionStore = SessionStore()
+
+    /** Los pedidos de pestaña desde una pantalla de detalle ("Ver mis reservas"), atados a la sesión en que se hicieron. */
+    val mainTabRequests: MainTabRequests = MainTabRequests(sessionStore)
 
     private val httpClient: HttpClient = createHttpClient(engine, tokenProvider = { sessionStore.token })
 

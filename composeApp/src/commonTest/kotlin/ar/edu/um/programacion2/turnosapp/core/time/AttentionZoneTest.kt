@@ -80,4 +80,10 @@ class AttentionZoneTest {
         )
         for ((date, expected) in cases) assertEquals(expected, formatDayLabel(date))
     }
+
+    @Test
+    fun theSummaryDateAlsoHasTheYear() {
+        assertEquals("Mar 12/1/2027", formatDayLabelWithYear(LocalDate(2027, 1, 12)))
+        assertEquals("Jue 31/12/2026", formatDayLabelWithYear(LocalDate(2026, 12, 31)))
+    }
 }
