@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTime::class)
+
 package ar.edu.um.programacion2.turnosapp.reservation.network
 
 import ar.edu.um.programacion2.turnosapp.core.network.ApiCaller
@@ -11,6 +13,7 @@ import ar.edu.um.programacion2.turnosapp.reservation.REAL_AVAILABILITY_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_PROCESS_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_RESERVATION_IN_PROGRESS_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.DayStatus
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessStatus
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -33,6 +36,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.microseconds
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 class ReservationApiServiceTest {
 
@@ -264,6 +271,78 @@ class ReservationApiServiceTest {
             ApiError.CouldNotConnect(Service.TURNOS),
             (api.startReservation(202, appointmentDate, LocalTime(11, 30)) as ApiResult.Failure).error,
         )
+    }
+
+    @Test
+    fun processAsksForTheIdWithTheTokenAndItsTimeout() = runTest {
+        handler = { respond(REAL_PROCESS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        api.process("456b65d7-1cd2-4656-88da-c82af6e05d9c")
+
+        val request = requests.single()
+        assertEquals(HttpMethod.Get, request.method)
+        assertEquals("/api/reservation-processes/456b65d7-1cd2-4656-88da-c82af6e05d9c", request.url.encodedPath)
+        assertEquals("Bearer token-1", request.headers[HttpHeaders.Authorization])
+        assertEquals(
+            Timeouts.PROCESS.inWholeMilliseconds,
+            request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis,
+        )
+    }
+
+    @Test
+    fun theRealProcessIsReadWithItsStatusExpiresAtAppointmentAndClosing() = runTest {
+        handler = { respond(REAL_PROCESS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        val process = (api.process("456b65d7-1cd2-4656-88da-c82af6e05d9c") as ApiResult.Success).value
+
+        assertEquals(ProcessStatus.EXPIRED, process.status)
+        assertEquals(Instant.parse("2026-11-17T16:09:38.401490Z"), process.expiresAt)
+        assertEquals(LocalDate(2027, 1, 12), process.appointment.date)
+        assertEquals(LocalTime(11, 30), process.appointment.startTime)
+        assertEquals(LocalTime(12, 0), process.appointment.endTime)
+        assertEquals("Rivas", process.professional.lastName)
+        assertEquals("Cardiologia", process.professional.categoryName)
+        assertEquals("FAILED_IN_CATEDRA", process.closing?.reason)
+        assertNull(process.phoneRequest)
+        assertNull(process.confirmation)
+    }
+
+    /** Medido en el issue #9: el expiresAt de reservar trae 9 decimales; el del GET, 6. Los dos son el mismo instante. */
+    @Test
+    fun expiresAtIsReadWithSixOrNineDecimalsAndAnUnknownStatusFallsInUnknown() = runTest {
+        handler = {
+            respond(
+                REAL_PROCESS_BODY
+                    .replace("2026-11-17T16:09:38.401490Z", "2026-12-08T03:50:59.656748268Z")
+                    .replace("\"EXPIRED\"", "\"ON_HOLD_FOREVER\""),
+                HttpStatusCode.OK,
+                jsonHeaders,
+            )
+        }
+
+        val process = (api.process("p") as ApiResult.Success).value
+
+        assertEquals(Instant.parse("2026-12-08T03:50:59.656748268Z"), process.expiresAt)
+        // Con 6 decimales (como lo devuelve el GET) es el mismo instante, salvo menos de un microsegundo.
+        assertTrue(process.expiresAt!! - Instant.parse("2026-12-08T03:50:59.656748Z") < 1.microseconds)
+        assertEquals(ProcessStatus.UNKNOWN, process.status)
+    }
+
+    @Test
+    fun aRealNotFoundBodyKeepsItsCode() = runTest {
+        // Medido con curl -i con un UUID que no existe (issue #9).
+        handler = {
+            respond(
+                """{"detail":"El proceso de reserva no existe","instance":"/api/reservation-processes/00000000-0000-4000-8000-000000000000","status":404,"title":"Not Found","type":"https://www.jhipster.tech/problem/problem-with-message","code":"RESERVATION_PROCESS_NOT_FOUND","message":"error.http.404","path":"/api/reservation-processes/00000000-0000-4000-8000-000000000000"}""",
+                HttpStatusCode.NotFound,
+                problemHeaders,
+            )
+        }
+
+        val error = assertIs<ApiError.Http>((api.process("00000000-0000-4000-8000-000000000000") as ApiResult.Failure).error)
+
+        assertEquals(404, error.status)
+        assertEquals("RESERVATION_PROCESS_NOT_FOUND", error.code)
     }
 
     private fun weekWithStatuses(vararg statuses: String): String {

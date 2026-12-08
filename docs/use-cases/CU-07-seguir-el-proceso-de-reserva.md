@@ -62,9 +62,14 @@ fuente trae un texto sobre el cierre. La app no lo usa: decide por `closing.reas
 
 ## Flujos alternativos
 
-- **3a. Una consulta falla** (sin conexión, sin respuesta en 5 s, un `5xx`): la pantalla muestra el aviso "Sin conexión
-  con el servicio de turnos, reintentando..." y **sigue consultando** cada 2 s. El aviso se va con la primera consulta
-  que responde. Un error no corta el seguimiento: el corte lo pone el tiempo (3d).
+- **3a. Una consulta falla:** la pantalla muestra un aviso y **sigue consultando** cada 2 s. El aviso dice qué pasó,
+  como en DPA-04:
+  - no se pudo conectar o no respondió en 5 s: "Sin conexión con el servicio de turnos, reintentando...";
+  - turnos respondió con un error (un `5xx`, un `403` o cualquier otro que no sea el `404` de 3b ni el `401` de 3c) o
+    con una respuesta que no se puede leer: "El servicio de turnos respondió con un error, reintentando...".
+
+  El aviso se va con la primera consulta que responde. Un error no corta el seguimiento: el corte lo pone el tiempo
+  (3d).
 - **3b. `404 RESERVATION_PROCESS_NOT_FOUND`:** el proceso no existe o es de otro usuario (turnos responde igual en los
   dos casos, DPT-19). "No encontramos esa reserva" y "Ir a Mis reservas". Deja de consultar.
 - **3c. `401`:** CU-03 (sesión vencida).
@@ -93,16 +98,37 @@ fuente trae un texto sobre el cierre. La app no lo usa: decide por `closing.reas
 ## En la app (MVVM)
 
 - **View:** `ReservationProcessScreen(processId)`. La pantalla avisa al ViewModel cuándo empieza y cuándo deja de verse
-  (`onVisible()`, `onHidden()`); el ViewModel decide si consulta.
-- **ViewModel:** `ReservationProcessViewModel` con `ReservationProcessUiState` (proceso, segundos restantes, aviso de
-  conexión, motivo del corte si cortó, y lo de CU-08 y CU-10). La consulta es una corrutina en `viewModelScope` que
-  consulta, espera 2 s y repite; se cancela al pausar o al cortar. Recibe un `Clock` por constructor.
-- **Model:** `ReservationApiService.process(id)`. El `status` es un enum con `UNKNOWN` por defecto.
-- **Lógica sin pantalla:** "¿sigo consultando?" es una **función pura** del estado, `expiresAt`, el instante de
-  apertura y el instante actual. Se prueba con tests parametrizados: cada estado, el corte en `expiresAt` + 1 minuto
-  justo antes y justo después, los 12 minutos sin `expiresAt` y el estado desconocido.
+  (`onVisible()`, `onHidden()`) con `LifecycleStartEffect`, que sigue el ciclo de vida de la pantalla de Voyager: se
+  pausa cuando otra pantalla la tapa, la app pasa a segundo plano o se rota. El ViewModel decide si consulta. El
+  botón "Cancelar reserva" de `CONFIRMED` entra con CU-10.
+- **ViewModel:** `ReservationProcessViewModel` con `ReservationProcessUiState` (proceso, tiempo restante, aviso de
+  3a con su tipo, motivo del corte si cortó, y lo de CU-08 y CU-10). La consulta es una corrutina en `viewModelScope` que
+  consulta, espera 2 s y repite; se cancela al pausar o al cortar. La cuenta regresiva es otra corrutina que recalcula
+  el tiempo restante cada segundo con el reloj (`mm:ss`, redondeando hacia arriba, nunca negativa). Recibe un `Clock`
+  por constructor.
+  - **Los 2 s son entre la respuesta y la consulta siguiente**, así nunca hay dos consultas a la vez. En el emulador,
+    contra turnos local, el ciclo medido fue de unos 2,5 s (issue #9).
+  - **Al volver a verse**, consulta en el momento, salvo que la última respuesta sea de hace menos de 2 s: ahí espera
+    lo que falta. Así, rotar (que pausa y reanuda en un instante) no agrega consultas (medido en el issue #9: al rotar,
+    la consulta siguiente salió a los 2,5 s de la anterior, con el mismo ViewModel).
+  - **El instante de apertura** (para el corte de 3e) se toma al crear el ViewModel. Si Android destruye la actividad,
+    el ViewModel se crea de nuevo y el plazo de 3e vuelve a empezar; solo importa en `CREATING_HOLD`, que dura pocos
+    segundos.
+- **Model:** `ReservationApiService.process(id)`, con un plazo de 5 s (`Timeouts.PROCESS`, DPA-05: turnos responde con
+  lo que tiene guardado, sin llamar a nadie). El `status` es un enum con `UNKNOWN` por defecto. `expiresAt` llega con 9
+  decimales en la respuesta de `POST` y con 6 en la de `GET` (medido en el issue #9): la app lee los dos.
+- **Lógica sin pantalla:** "¿sigo consultando?" es una **función pura** (`pollDecision`) del estado, `expiresAt`, el
+  instante de apertura y el instante actual. Se prueba con tests parametrizados: cada estado, el corte en `expiresAt` +
+  1 minuto justo antes y justo después, los 12 minutos sin `expiresAt` y el estado desconocido. Los textos de cada
+  estado y de `closing.reason` también son funciones puras (`ProcessMessages.kt`), con sus tests.
 - **Tests del ViewModel** con el reloj virtual de `runTest`: la consulta cada 2 s, que un error no corta, que corta en
-  un estado final y en `expiresAt` + 1 minuto, y que la pausa detiene las consultas.
+  un estado final y en `expiresAt` + 1 minuto, el `404`, que la pausa detiene las consultas y que volver a verse
+  después de rotar no agrega una consulta.
+- **Medido en el emulador (issue #9):** una reserva que venció sin el teléfono, seguida en la app hasta el final: la
+  cuenta llegó a 00:00 con el aviso de 3f, y unos 15 s después turnos la cerró (`EXPIRED`, `HOLD_EXPIRED`) y la
+  pantalla mostró "La reserva venció sin completarse" y dejó de consultar. En segundo plano no consulta y, al volver,
+  consulta en el momento. "Ir a Mis reservas" (3d) se probó con un cambio temporal del margen, que no quedó en el
+  código: elige la pestaña Mis reservas, y Buscar conserva su búsqueda.
 
 ## Decisiones del proyecto
 

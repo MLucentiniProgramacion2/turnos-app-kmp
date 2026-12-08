@@ -1,15 +1,23 @@
+@file:OptIn(ExperimentalTime::class)
+
 package ar.edu.um.programacion2.turnosapp.reservation
 
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.Availability
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.AvailabilityCategory
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.AvailabilityDay
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.AvailabilityProfessional
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.Appointment
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessProfessional
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessStatus
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcess
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.DayStatus
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.Slot
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.plus
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 /**
  * La respuesta real de `GET /api/professionals/202/availability?from=2026-12-07&to=2026-12-13`, medida con `curl -i`
@@ -49,4 +57,17 @@ fun availability(
             slots = if (dayStatus == DayStatus.AVAILABLE) listOf(Slot(LocalTime(10, 0), LocalTime(10, 30))) else emptyList(),
         )
     },
+)
+
+/** Un proceso del 202 para el 19/1/2027 a las 11:30, en [status], con lo que se le pase. */
+fun reservationProcess(
+    id: String = "process-1",
+    status: ProcessStatus = ProcessStatus.WAITING_FOR_PHONE_REQUEST,
+    expiresAt: Instant? = null,
+) = ReservationProcess(
+    id = id,
+    status = status,
+    expiresAt = expiresAt,
+    appointment = Appointment(202, LocalDate(2027, 1, 19), LocalTime(11, 30), LocalTime(12, 0)),
+    professional = ProcessProfessional("Martin", "Rivas", "Cardiologia", 30),
 )

@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalCoroutinesApi::class)
+@file:OptIn(ExperimentalCoroutinesApi::class, ExperimentalTime::class)
 
 package ar.edu.um.programacion2.turnosapp.reservation.ui
 
@@ -6,7 +6,7 @@ import ar.edu.um.programacion2.turnosapp.core.network.ApiError
 import ar.edu.um.programacion2.turnosapp.core.network.ApiResult
 import ar.edu.um.programacion2.turnosapp.core.network.Service
 import ar.edu.um.programacion2.turnosapp.reservation.FakeReservationApiService
-import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcess
+import ar.edu.um.programacion2.turnosapp.reservation.reservationProcess
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,6 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.ExperimentalTime
 
 class ConfirmReservationViewModelTest {
 
@@ -67,7 +68,7 @@ class ConfirmReservationViewModelTest {
     @Test
     fun reservingSendsTheChosenSlotAndOpensTheNewProcessOnce() = runTest {
         // El 202 y el 200 llegan iguales al ViewModel: el proceso, nuevo o el que ya había para ese turno (4a).
-        api.startResponses += ApiResult.Success(ReservationProcess("p-1"))
+        api.startResponses += ApiResult.Success(reservationProcess(id = "p-1"))
         val viewModel = viewModel()
 
         viewModel.onReserve()
@@ -147,7 +148,7 @@ class ConfirmReservationViewModelTest {
         assertTrue(viewModel.uiState.value.canReserve)
 
         // Reintentar: si la reserva se había iniciado, turnos devuelve ese proceso con 200 (4a, DPT-17).
-        api.startResponses += ApiResult.Success(ReservationProcess("p-1"))
+        api.startResponses += ApiResult.Success(reservationProcess(id = "p-1"))
         viewModel.onReserve()
         assertNull(viewModel.uiState.value.failure)
         advanceUntilIdle()

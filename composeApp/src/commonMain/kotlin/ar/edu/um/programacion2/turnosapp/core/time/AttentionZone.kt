@@ -9,6 +9,7 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -50,3 +51,19 @@ private fun weekdayAbbreviation(day: DayOfWeek): String = when (day) {
 }
 
 private fun twoDigits(value: Int): String = value.toString().padStart(2, '0')
+
+/** Un instante como fecha y hora de la zona de atención, como "8/12/2026 a las 00:45" (cuándo se confirmó o canceló). */
+fun formatInstant(instant: Instant): String {
+    val local = instant.toLocalDateTime(ATTENTION_ZONE)
+    return "${formatShortDate(local.date)}/${local.date.year} a las ${formatTime(local.time)}"
+}
+
+/**
+ * La cuenta regresiva como "mm:ss". Redondea para arriba (con medio segundo por delante muestra 00:01: el 00:00 queda
+ * para cuando el plazo pasó) y nunca es negativa.
+ */
+fun formatCountdown(remaining: Duration): String {
+    val millis = remaining.inWholeMilliseconds
+    val seconds = if (millis <= 0) 0 else (millis + 999) / 1000
+    return "${(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}"
+}

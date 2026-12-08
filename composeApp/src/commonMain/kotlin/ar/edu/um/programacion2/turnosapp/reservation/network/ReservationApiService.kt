@@ -30,6 +30,9 @@ interface ReservationApiService {
      * nuevo) y el `200` (ya había uno para ese mismo turno, DPT-17) devuelven lo mismo: el proceso.
      */
     suspend fun startReservation(professionalId: Long, date: LocalDate, startTime: LocalTime): ApiResult<ReservationProcess>
+
+    /** `GET /api/reservation-processes/{id}` (CU-07): lee lo guardado en turnos, sin modificar nada. */
+    suspend fun process(processId: String): ApiResult<ReservationProcess>
 }
 
 /**
@@ -68,6 +71,17 @@ class KtorReservationApiService(
                     requestTimeout(Timeouts.START_RESERVATION)
                     contentType(ContentType.Application.Json)
                     setBody(StartReservationRequest(professionalId, date, formatTime(startTime)))
+                }
+            },
+            read = { it.body<ReservationProcess>() },
+        )
+
+    override suspend fun process(processId: String): ApiResult<ReservationProcess> =
+        caller.safeCall(
+            service = Service.TURNOS,
+            request = {
+                client.get("$baseUrl/api/reservation-processes/$processId") {
+                    requestTimeout(Timeouts.PROCESS)
                 }
             },
             read = { it.body<ReservationProcess>() },

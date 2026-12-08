@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTime::class)
+
 package ar.edu.um.programacion2.turnosapp.reservation
 
 import ar.edu.um.programacion2.turnosapp.core.network.ApiResult
@@ -7,6 +9,7 @@ import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationPr
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlin.time.ExperimentalTime
 
 /**
  * Un [ReservationApiService] falso para probar los ViewModels: devuelve lo que se le indica y anota lo que recibió.
@@ -54,8 +57,23 @@ class FakeReservationApiService : ReservationApiService {
         startRequests += Triple(professionalId, date, startTime)
         val gate = startGate
         startGate = null
-        val result = startResponses.removeFirstOrNull() ?: ApiResult.Success(ReservationProcess("process-1"))
+        val result = startResponses.removeFirstOrNull() ?: ApiResult.Success(reservationProcess())
         gate?.await()
         return result
+    }
+
+    /** Las respuestas del estado del proceso, en orden; si se vacía, [defaultProcess]. */
+    val processResponses = ArrayDeque<ApiResult<ReservationProcess>>()
+    var defaultProcess: () -> ApiResult<ReservationProcess> = { ApiResult.Success(reservationProcess()) }
+
+    /** Para anotar cuándo llegó cada consulta: el test le pasa el tiempo virtual. */
+    var now: () -> Long = { 0L }
+
+    /** El tiempo virtual (en ms) de cada consulta del estado. */
+    val processRequestTimes = mutableListOf<Long>()
+
+    override suspend fun process(processId: String): ApiResult<ReservationProcess> {
+        processRequestTimes += now()
+        return processResponses.removeFirstOrNull() ?: defaultProcess()
     }
 }

@@ -9,6 +9,10 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -85,5 +89,26 @@ class AttentionZoneTest {
     fun theSummaryDateAlsoHasTheYear() {
         assertEquals("Mar 12/1/2027", formatDayLabelWithYear(LocalDate(2027, 1, 12)))
         assertEquals("Jue 31/12/2026", formatDayLabelWithYear(LocalDate(2026, 12, 31)))
+    }
+
+    @Test
+    fun instantsAreShownInMendoza() {
+        assertEquals("8/12/2026 a las 00:45", formatInstant(Instant.parse("2026-12-08T03:45:59Z")))
+        // 02:59Z del 8/12 todavía es el 7/12 en Mendoza.
+        assertEquals("7/12/2026 a las 23:59", formatInstant(Instant.parse("2026-12-08T02:59:00Z")))
+    }
+
+    @Test
+    fun theCountdownRoundsUpAndIsNeverNegative() {
+        val cases = listOf(
+            10.minutes to "10:00",
+            (9.minutes + 59.seconds) to "09:59",
+            (59.seconds + 1.milliseconds) to "01:00",
+            500.milliseconds to "00:01",
+            Duration.ZERO to "00:00",
+            (-5).seconds to "00:00",
+            75.minutes to "75:00",
+        )
+        for ((remaining, expected) in cases) assertEquals(expected, formatCountdown(remaining), "$remaining")
     }
 }

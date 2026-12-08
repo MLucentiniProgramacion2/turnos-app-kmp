@@ -35,6 +35,12 @@ object Timeouts {
      * respuesta a tiempo es "no sabemos" (DPA-07).
      */
     val START_RESERVATION: Duration = 30.seconds
+
+    /**
+     * El estado de un proceso (CU-07), cada 2 s. Turnos lee solo lo guardado, sin llamar al catálogo ni a la cátedra:
+     * responde en milisegundos. Un plazo corto hace que una consulta colgada no atrase a la siguiente.
+     */
+    val PROCESS: Duration = 5.seconds
 }
 
 /** Pisa el plazo total del pedido (incluye conectar) con el de la operación. */

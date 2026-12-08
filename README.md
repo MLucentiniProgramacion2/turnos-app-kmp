@@ -34,9 +34,12 @@ El detalle (casos de uso, contratos que consume y decisiones DPA-01 a DPA-16) es
   profesionales (CU-04) en el servicio de catálogo, con los filtros por categoría, nombre, estado y día y franja en que
   atiende, y "Cargar más", y consultar los turnos disponibles de un profesional habilitado (CU-05), por semanas desde
   hoy hasta hoy + 60, con "hoy" en la zona de atención (`America/Argentina/Mendoza`) aunque el teléfono esté en otra,
-  y reservar un turno (CU-06) desde su resumen.
+  reservar un turno (CU-06) desde su resumen y seguir el proceso de reserva (CU-07): la pantalla del proceso consulta
+  su estado cada 2 s mientras se ve, muestra la cuenta regresiva hasta el vencimiento y el resultado, y corta el
+  seguimiento al minuto de vencido.
 - La pantalla principal tiene tres pestañas: Buscar, Mis reservas y Cuenta. Mis reservas todavía muestra "Disponible
-  próximamente", y la pantalla del proceso de reserva solo muestra que la reserva se inició: el seguimiento es CU-07.
+  próximamente". En la pantalla del proceso, el formulario del teléfono (CU-08) todavía no está: cuando la cátedra
+  pide el teléfono, avisa que enviarlo todavía no está disponible.
 
 ## Requisitos
 
