@@ -3,6 +3,8 @@ package ar.edu.um.programacion2.turnosapp
 import androidx.compose.runtime.staticCompositionLocalOf
 import ar.edu.um.programacion2.turnosapp.auth.network.AuthApiService
 import ar.edu.um.programacion2.turnosapp.auth.network.KtorAuthApiService
+import ar.edu.um.programacion2.turnosapp.catalog.network.CatalogApiService
+import ar.edu.um.programacion2.turnosapp.catalog.network.KtorCatalogApiService
 import ar.edu.um.programacion2.turnosapp.core.config.ApiConfig
 import ar.edu.um.programacion2.turnosapp.core.network.ApiCaller
 import ar.edu.um.programacion2.turnosapp.core.network.AppLogger
@@ -30,6 +32,8 @@ class AppContainer(
     private val apiCaller: ApiCaller = ApiCaller(logger, sessionStore)
 
     val authApi: AuthApiService = KtorAuthApiService(httpClient, apiCaller, config.turnosBaseUrl)
+
+    val catalogApi: CatalogApiService = KtorCatalogApiService(httpClient, apiCaller, config.catalogoBaseUrl)
 }
 
 /**

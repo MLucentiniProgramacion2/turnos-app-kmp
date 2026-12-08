@@ -19,6 +19,9 @@ object Timeouts {
 
     /** Registro, login y cuenta: son locales de turnos. */
     val AUTH: Duration = 10.seconds
+
+    /** Búsqueda de profesionales y categorías: son locales del catálogo (CU-04). */
+    val CATALOG: Duration = 10.seconds
 }
 
 /** Pisa el plazo total del pedido (incluye conectar) con el de la operación. */
