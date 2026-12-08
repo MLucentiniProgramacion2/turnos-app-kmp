@@ -31,15 +31,22 @@ class MainScreen : Screen {
     // el estado (medido en el issue #5). Con una key única, cada una tiene el suyo y se limpia al salir.
     override val key: ScreenKey = uniqueScreenKey
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    // Los ViewModels de las pestañas se crean acá, fuera del TabNavigator, para que sobrevivan a que se apile otra
+    // pantalla encima (ver MainTabViewModels).
     @Composable
     override fun Content() {
+        ProvideMainTabViewModels { Tabs() }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun Tabs() {
         val tabs: List<Tab> = listOf(SearchTab, MyReservationsTab, AccountTab)
         TabNavigator(
             tab = SearchTab,
-            // Al salir MainScreen (cerrar sesión o vencimiento), Voyager solo libera la pestaña a la vista. Sin esto,
-            // las otras conservarían su ViewModel con los datos del usuario anterior (Cuenta, y después Mis reservas)
-            // para el próximo login. Medido en el issue #5.
+            // Libera las pestañas cada vez que el TabNavigator sale de la composición (al cerrar sesión, y también al
+            // apilar una pantalla encima). Ya no guardan los ViewModels, que crea MainScreen (DPA-15); queda para que
+            // ninguna pestaña conserve su estado de un usuario al siguiente (medido en el issue #5).
             tabDisposable = { TabDisposable(navigator = it, tabs = tabs) },
         ) { tabNavigator ->
             Scaffold(

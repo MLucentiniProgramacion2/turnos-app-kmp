@@ -21,7 +21,8 @@ El usuario toca un profesional habilitado en la búsqueda (CU-04).
 
 ## Flujo principal
 
-1. La app abre la semana actual: `from` = hoy y `to` = hoy + 6, con "hoy" en `America/Argentina/Mendoza` (DPA-09).
+1. La app abre la semana actual: `from` = hoy y `to` = hoy + 6, con "hoy" en `America/Argentina/Mendoza` (DPA-09),
+   calculado con el reloj y nunca con la zona horaria del teléfono.
 2. La app manda `GET /api/professionals/{id}/availability?from=...&to=...` a turnos.
 3. Turnos responde `200` con el profesional (nombre, apellido y categoría), la zona horaria y **todos** los días del
    rango, en orden. Cada día trae su estado (`days[].status`, que dice por qué tiene o no tiene turnos) y sus turnos
@@ -42,8 +43,17 @@ El usuario toca un profesional habilitado en la búsqueda (CU-04).
    turnos. Si ningún día de la semana es `AVAILABLE`, arriba se suma "No hay turnos libres esta semana", para que el
    usuario pase a la siguiente.
 6. El usuario puede pasar a la semana siguiente o volver a la anterior. La app no deja ir antes de hoy ni pasar de hoy +
-   60: la última semana se recorta (`to` = hoy + 60). **Cada cambio de semana vuelve a pedirla**, también si ya se vio:
-   la disponibilidad es una foto del momento y la cátedra decide al reservar.
+   60: la semana k (de 0 a 8) va de hoy + 7k a hoy + 7k + 6, y la última se recorta (de hoy + 56 a hoy + 60, cinco
+   días; no hay semana 9). **Cada cambio de semana vuelve a pedirla**, también si ya se vio: la disponibilidad es una
+   foto del momento y la cátedra decide al reservar. Cambiar de semana mientras se carga otra cancela ese pedido: gana
+   la última. Las fechas se calculan con el "hoy" de cada pedido: si pasa la medianoche con la pantalla abierta, la
+   misma semana corre un día y nunca se pide un `from` pasado.
+
+   **Cada aparición de la pantalla también vuelve a pedir la semana a la vista** (al volver del resumen, "Elegir otro"
+   de CU-06, o atrás desde el proceso de CU-07), conservando los días a la vista hasta que llega la respuesta. Hay dos
+   excepciones, en las que no pide nada: con un error a la vista (recargar sería un reintento automático, DPA-06; el
+   usuario decide con "Reintentar") y con un pedido en curso (se lo deja terminar). Como la aparición se detecta cuando
+   la pantalla entra en la composición, **rotar también recarga** la semana.
 7. El usuario toca un turno y la app abre el resumen de la reserva (CU-06) con el profesional, la fecha y las horas de
    inicio y fin.
 
@@ -60,9 +70,15 @@ El usuario toca un profesional habilitado en la búsqueda (CU-04).
 | `502 UPSTREAM_INVALID_RESPONSE`, `500 INTERNAL_ERROR` | El mensaje común del [README](README.md#errores-dpa-04) | "Reintentar" |
 | `401` | CU-03 (sesión vencida) | — |
 | Sin conexión o sin respuesta (20 s) | "No se pudo conectar con el servicio de turnos" o "El servicio de turnos no respondió" | "Reintentar" |
+| Un `code` que la tabla no nombra | El mensaje genérico por status del [README](README.md#errores-dpa-04) | "Reintentar" (es una consulta sin efectos) |
 
 - **7a. El turno ya no está libre cuando se reserva:** lo resuelve CU-06 (`409 SLOT_NOT_AVAILABLE`). La disponibilidad
   es una foto del momento.
+
+- **Si Android destruye la actividad** (por ejemplo, con "No conservar actividades" o por falta de memoria), la pila se
+  restaura con la disponibilidad arriba, pero su ViewModel es nuevo: vuelve a la semana 0 y la pide de nuevo desde el
+  `professionalId` de la pantalla (medido en el issue #9). La semana elegida se pierde; el proceso y la sesión siguen.
+  Es la misma limitación de los ViewModels que se documentó en el issue #5.
 
 ## Postcondiciones
 
@@ -78,19 +94,33 @@ distinga "no atiende" de "está todo ocupado" (DPT-25). La app muestra el motivo
 
 ## En la app (MVVM)
 
-- **View:** `AvailabilityScreen(professionalId)`, apilada en el `Navigator` raíz encima de `MainScreen`.
-- **ViewModel:** `AvailabilityViewModel` con `AvailabilityUiState` (profesional, semana, días con sus turnos, si puede
-  ir atrás o adelante, `isLoading`, error), `onPreviousWeek()`, `onNextWeek()`, `onRetry()` y `onSlotSelected(slot)`,
-  que emite el evento de navegación a CU-06. Recibe un `Clock` por constructor para calcular "hoy".
-- **Model:** `ReservationApiService.availability(professionalId, from, to)`. El `status` de cada día es un enum con
+- **View:** `AvailabilityScreen(professionalId)`, apilada en el `Navigator` raíz encima de `MainScreen`. Solo lleva el
+  `id`: Voyager guarda la pantalla para restaurarla, y con el `id` alcanza para recargarla. Avisa cada aparición con
+  `LaunchedEffect(Unit) { onShown() }`.
+- **ViewModel:** `AvailabilityViewModel` con `AvailabilityUiState` (la semana, el profesional, los días, `isLoading`,
+  el error con su acción, y las derivadas `canGoPrevious`, `canGoNext` y `noFreeSlotsThisWeek`), `onShown()`,
+  `onPreviousWeek()`, `onNextWeek()` y `onRetry()`. La semana se guarda como índice. La carga en curso es un `Job` que
+  un cambio de semana cancela. Recibe por constructor un `Clock` (`kotlin.time.Clock`) para calcular "hoy";
+  `onSlotSelected(slot)`, que emite el evento de navegación a CU-06, llega con CU-06.
+- **Model:** `ReservationApiService.availability(professionalId, from, to)`. Las fechas y horas del DTO son `LocalDate`
+  y `LocalTime` de `kotlinx-datetime` (las horas aceptan `HH:mm` y `HH:mm:ss`). El `status` de cada día es un enum con
   `UNKNOWN` por defecto.
-- **Lógica sin pantalla:** el rango de cada semana (hoy, hoy + 6, el recorte en hoy + 60, si hay semana anterior o
-  siguiente) es una función pura con tests parametrizados, incluidos el cambio de día cerca de la medianoche en
-  Mendoza y el recorte de la última semana. La lectura de horas `HH:mm` y `HH:mm:ss` también tiene su test.
-- **Tests del `ApiService`** con `MockEngine`: la lectura de `days[].status` con los cuatro estados y con uno que la app
-  no conoce, que cae en `UNKNOWN` sin romper la lectura del resto de la respuesta.
-- **Tests del ViewModel:** el aviso "No hay turnos libres esta semana" sale cuando ningún día es `AVAILABLE`, y no sale
-  si alguno lo es.
+- **Zona de atención:** una sola constante (`ATTENTION_ZONE`, en `core/time`) y `todayInAttentionZone(clock)`. Ningún
+  código de la app usa la zona del teléfono para fechas de turnos.
+- **Lógica sin pantalla:** el rango de cada semana (`weekOf(today, index)`: hoy + 7k, el recorte en hoy + 60, si hay
+  semana anterior o siguiente) es una función pura con tests parametrizados, incluido que no hay semana 9 y que la 8
+  tiene cinco días para cualquier "hoy" del año. "Hoy" tiene sus tests con instantes cerca de la medianoche de Mendoza
+  (`2026-12-08T02:59:59Z` es el 7/12 y `03:00:00Z` es el 8/12). El texto de cada estado del día y la traducción de
+  errores (todas las filas de la tabla) también son funciones puras con su test.
+- **La JVM de los tests corre en UTC** (`user.timezone` en `composeApp/build.gradle.kts`): si el código usara por error
+  la zona del sistema, los tests de "hoy" fallan en cualquier máquina, también en una que esté en Mendoza. Un test de
+  guarda falla si se saca esa configuración.
+- **Tests del `ApiService`** con `MockEngine`: el cuerpo real medido, la lectura de `days[].status` con los cuatro
+  estados y con uno que la app no conoce, que cae en `UNKNOWN` sin romper la lectura del resto de la respuesta, las
+  horas con y sin segundos, los errores con `code` y `Retry-After`, el `401` sin cuerpo, el plazo y la conexión.
+- **Tests del ViewModel:** la semana inicial en Mendoza (no en UTC), siguiente y anterior, los dos bordes, el cambio
+  rápido de semana, el paso de la medianoche, el aviso "No hay turnos libres esta semana" (sale cuando ningún día es
+  `AVAILABLE`, y no sale si alguno lo es), el error con "Reintentar" y los cuatro casos de `onShown()`.
 
 ## Decisiones del proyecto
 
@@ -98,7 +128,12 @@ distinga "no atiende" de "está todo ocupado" (DPT-25). La app muestra el motivo
   el usuario ve de un vistazo qué días tienen lugar. Recorrer los 60 días son como mucho 9 pedidos.
 - **DPA-13 (estado del día):** un texto por estado; uno desconocido muestra el texto neutro, así un estado nuevo de
   turnos no rompe la pantalla (lo pide su contrato).
-- **DPA-05:** plazo de 20 s, sobre un peor caso de unos 14 s en turnos (catálogo más ocupaciones).
+- **DPA-05:** plazo de 20 s, sobre un peor caso de unos 14 s en turnos (catálogo más ocupaciones: 2 s de conexión y 5 s
+  de respuesta cada uno, según `catalogo.api.*` y `catedra.api.*` de su `application.yml`).
+- **Fechas con `kotlinx-datetime`:** "hoy" en una zona por nombre, sumar días y las fechas y horas del DTO. Con
+  `minSdk` 24, Android necesita *core library desugaring* (`desugar_jdk_libs`) para el `java.time` que usa la
+  biblioteca por debajo de la API 26. `kotlin.time.Clock` e `Instant` son experimentales en Kotlin 2.2.20: cada archivo
+  que los usa lleva `@OptIn(ExperimentalTime::class)`.
 
 ## Respaldo en las consignas
 

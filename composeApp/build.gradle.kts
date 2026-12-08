@@ -49,6 +49,7 @@ kotlin {
             implementation(libs.voyager.tabNavigator)
 
             implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.datetime)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.cio)
             implementation(libs.ktor.client.negotiation)
@@ -91,6 +92,8 @@ android {
         }
     }
     compileOptions {
+        // Para kotlinx-datetime con minSdk 24: ver android-desugarJdkLibs en libs.versions.toml.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
@@ -98,4 +101,12 @@ android {
 
 dependencies {
     debugImplementation(compose.uiTooling)
+    coreLibraryDesugaring(libs.android.desugarJdkLibs)
+}
+
+// Los tests corren con la JVM en UTC, la zona del emulador y la del CI. Así, si el código usara por error la zona del
+// sistema (la del teléfono) en vez de la de atención (DPA-09), los tests de "hoy" fallan en cualquier máquina, también
+// en una que esté en Mendoza, donde las dos coinciden y el error pasaría en silencio. Lo vigila un test de AttentionZoneTest.
+tasks.withType<Test>().configureEach {
+    systemProperty("user.timezone", "UTC")
 }

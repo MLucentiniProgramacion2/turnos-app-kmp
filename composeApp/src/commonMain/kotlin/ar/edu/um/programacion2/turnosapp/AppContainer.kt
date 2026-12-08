@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalTime::class)
+
 package ar.edu.um.programacion2.turnosapp
 
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -11,9 +13,13 @@ import ar.edu.um.programacion2.turnosapp.core.network.AppLogger
 import ar.edu.um.programacion2.turnosapp.core.network.ConsoleLogger
 import ar.edu.um.programacion2.turnosapp.core.network.createHttpClient
 import ar.edu.um.programacion2.turnosapp.core.session.SessionStore
+import ar.edu.um.programacion2.turnosapp.reservation.network.KtorReservationApiService
+import ar.edu.um.programacion2.turnosapp.reservation.network.ReservationApiService
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.cio.CIO
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
 
 /**
  * Las dependencias de la app, armadas a mano una sola vez (DPA-01, sin Koin). Lo crea `TurnosApplication`, que vive
@@ -25,6 +31,13 @@ class AppContainer(
     engine: HttpClientEngine = CIO.create(),
     logger: AppLogger = ConsoleLogger,
 ) {
+    /**
+     * El reloj de los ViewModels que calculan fechas o plazos ("hoy" en Mendoza, la cuenta regresiva). Va en el cuerpo y
+     * no en el constructor: `Clock` es experimental en Kotlin 2.2.20, y como parámetro el `@OptIn` se contagiaría a todo
+     * el que construye el contenedor. Los tests le pasan un reloj falso directo al ViewModel.
+     */
+    val clock: Clock = Clock.System
+
     val sessionStore: SessionStore = SessionStore()
 
     private val httpClient: HttpClient = createHttpClient(engine, tokenProvider = { sessionStore.token })
@@ -34,6 +47,8 @@ class AppContainer(
     val authApi: AuthApiService = KtorAuthApiService(httpClient, apiCaller, config.turnosBaseUrl)
 
     val catalogApi: CatalogApiService = KtorCatalogApiService(httpClient, apiCaller, config.catalogoBaseUrl)
+
+    val reservationApi: ReservationApiService = KtorReservationApiService(httpClient, apiCaller, config.turnosBaseUrl)
 }
 
 /**

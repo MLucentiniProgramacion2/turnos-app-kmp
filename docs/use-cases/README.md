@@ -165,6 +165,13 @@ flowchart TD
 - **Cada `Screen` usa `uniqueScreenKey`** (los `Tab`, no). Voyager guarda el ViewModel de cada pantalla por su `key`, y
   la `key` por defecto es el nombre de la clase: dos pantallas del mismo tipo compartirían el ViewModel (medido en el
   issue #5).
+- **Los ViewModels de las pestañas los crea `MainScreen`**, fuera del `TabNavigator`, y les llegan a las pestañas por
+  un `CompositionLocal` (`MainTabViewModels`). Así viven en el `ViewModelStore` de `MainScreen`, que dura mientras
+  `MainScreen` está en la pila. Motivo: Voyager compone solo la pantalla de arriba, así que al apilar una de detalle el
+  `TabNavigator` sale de la composición y libera las pestañas; si cada pestaña creara su ViewModel, Buscar perdería
+  los filtros y la lista al volver de la disponibilidad (medido en el issue #9). Al cerrar sesión o vencer, `App`
+  saca `MainScreen` de la pila y los ViewModels se limpian con ella (medido en el issue #9). Crearlos no pide nada:
+  cada pestaña pide al aparecer.
 
 ## Cómo se reparte MVVM
 
@@ -283,7 +290,10 @@ En el emulador, una conexión rechazada falla al instante: los 5 s de conexión 
 
 ### Fechas y horas (DPA-09)
 
-- **"Hoy"** es el de la zona de atención, `America/Argentina/Mendoza` (DPT-10), no el de la zona del teléfono.
+- **"Hoy"** es el de la zona de atención, `America/Argentina/Mendoza` (DPT-10), no el de la zona del teléfono. Se
+  calcula con `kotlinx-datetime` y un `Clock` que cada ViewModel recibe por constructor; la zona es una sola constante
+  (`ATTENTION_ZONE`). Los tests corren con la JVM en UTC, así un uso de la zona del sistema por error falla en
+  cualquier máquina.
 - **Horas en las respuestas:** la app acepta `HH:mm` y `HH:mm:ss` (contrato §4), aunque hoy los dos servicios respondan
   siempre `HH:mm:ss`. Las muestra como `HH:mm`.
 - **Horas en los pedidos:** a turnos, la hora del turno va como `HH:mm`; al catálogo, la franja de la búsqueda también.
@@ -328,7 +338,7 @@ En el emulador, una conexión rechazada falla al instante: los 5 s de conexión 
 | DPA-12 | **Un `409` que trae el estado del proceso** (`RESERVATION_PROCESS_CLOSED`, `RESERVATION_NOT_CANCELLABLE`): la app **relee el proceso** (`GET /api/reservation-processes/{id}`) y lo muestra. Turnos manda el estado en `processStatus` (antes era un segundo `status` que chocaba con el de `problem+json`; lo cambió el issue #19 de turnos), pero la app no lo usa: para redibujar la pantalla necesita el proceso entero (`expiresAt`, `confirmation`, `closing`...), no solo el nombre del estado. | CU-08, CU-10 |
 | DPA-13 | **Un texto por estado del día** (DPT-25 de turnos): `NO_SCHEDULE` dice "No atiende este día", `DAY_OVER` "Ya no quedan turnos hoy", `FULLY_BOOKED` "Sin turnos libres" y `AVAILABLE` muestra un botón por turno. Un estado que la app no conoce (`UNKNOWN`) dice "Sin turnos disponibles", el texto neutro. Si ningún día de la semana es `AVAILABLE`, arriba se suma "No hay turnos libres esta semana". | CU-05 |
 | DPA-14 | **Listas paginadas con "Cargar más"**, de a 20, en el orden del backend. La búsqueda se reinicia si cambia `catalogVersion` entre páginas; Mis reservas descarta un `id` repetido. | CU-04, CU-09 |
-| DPA-15 | **Navegación:** Voyager con un `Navigator` raíz; después del login, `MainScreen` con las pestañas Buscar, Mis reservas y Cuenta; las pantallas de detalle se apilan en el `Navigator` raíz. CU-11 entra como sección de la pestaña Cuenta: es lo último que se implementa y lo primero que se recorta. | Todos |
+| DPA-15 | **Navegación:** Voyager con un `Navigator` raíz; después del login, `MainScreen` con las pestañas Buscar, Mis reservas y Cuenta; las pantallas de detalle se apilan en el `Navigator` raíz. Los ViewModels de las pestañas los crea `MainScreen`, para que sobrevivan a que se apile una pantalla encima. CU-11 entra como sección de la pestaña Cuenta: es lo último que se implementa y lo primero que se recorta. | Todos |
 | DPA-16 | **Quién está conectado:** la pestaña Cuenta pide `GET /api/account` a turnos al abrirse y muestra login, nombre y apellido tal como los tiene turnos. No se guarda en `SessionStore` ni se pide en el login. | CU-03 |
 
 ## Pendientes en otros repos

@@ -1,0 +1,83 @@
+@file:OptIn(ExperimentalTime::class)
+
+package ar.edu.um.programacion2.turnosapp.core.time
+
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
+
+class AttentionZoneTest {
+
+    @Test
+    fun theTestJvmZoneHasAnotherDateThanTheAttentionZone() {
+        // Guarda: si la JVM de los tests estuviera en Mendoza (o en una zona con la misma fecha), usar por error la zona
+        // del sistema daría el mismo "hoy" y los demás tests no lo detectarían.
+        val instant = Instant.parse("2026-12-08T01:18:00Z")
+        assertNotEquals(
+            attentionDate(instant),
+            instant.toLocalDateTime(TimeZone.currentSystemDefault()).date,
+            "La JVM de los tests tiene que estar en otra zona que la de atención: sin user.timezone=UTC en " +
+                "composeApp/build.gradle.kts, los tests de \"hoy\" quedan ciegos a un uso de la zona del sistema",
+        )
+    }
+
+    @Test
+    fun theDateIsTheOneInMendozaNotInUtc() {
+        // Mendoza es UTC-3 todo el año: su medianoche es las 03:00 UTC.
+        val cases = listOf(
+            "2026-12-08T02:59:59Z" to LocalDate(2026, 12, 7),
+            "2026-12-08T02:59:59.999999Z" to LocalDate(2026, 12, 7),
+            "2026-12-08T03:00:00Z" to LocalDate(2026, 12, 8),
+            "2026-12-08T03:00:01Z" to LocalDate(2026, 12, 8),
+            // En UTC ya es 1/1, en Mendoza sigue siendo 31/12.
+            "2027-01-01T02:30:00Z" to LocalDate(2026, 12, 31),
+            "2027-01-01T03:00:00Z" to LocalDate(2027, 1, 1),
+            // A la medianoche UTC, Mendoza está en las 21 del día anterior.
+            "2026-12-08T00:00:00Z" to LocalDate(2026, 12, 7),
+        )
+        for ((instant, expected) in cases) {
+            assertEquals(expected, attentionDate(Instant.parse(instant)), instant)
+        }
+    }
+
+    @Test
+    fun todayComesFromTheClockItReceives() {
+        val clock = FakeClock(Instant.parse("2026-12-08T01:18:51Z"))
+        assertEquals(LocalDate(2026, 12, 7), todayInAttentionZone(clock))
+
+        clock.now = Instant.parse("2026-12-08T03:00:00Z")
+        assertEquals(LocalDate(2026, 12, 8), todayInAttentionZone(clock))
+    }
+
+    @Test
+    fun timesAreShownAsHoursAndMinutes() {
+        val cases = listOf(
+            LocalTime(9, 0) to "09:00",
+            LocalTime(10, 30, 0) to "10:30",
+            LocalTime(0, 5) to "00:05",
+            LocalTime(23, 59, 59) to "23:59",
+        )
+        for ((time, expected) in cases) assertEquals(expected, formatTime(time))
+    }
+
+    @Test
+    fun dayLabelsHaveTheWeekdayAndDayAndMonth() {
+        val cases = listOf(
+            LocalDate(2026, 12, 7) to "Lun 7/12",
+            LocalDate(2026, 12, 8) to "Mar 8/12",
+            LocalDate(2026, 12, 9) to "Mié 9/12",
+            LocalDate(2026, 12, 10) to "Jue 10/12",
+            LocalDate(2026, 12, 11) to "Vie 11/12",
+            LocalDate(2026, 12, 12) to "Sáb 12/12",
+            LocalDate(2026, 12, 13) to "Dom 13/12",
+            LocalDate(2027, 2, 5) to "Vie 5/2",
+        )
+        for ((date, expected) in cases) assertEquals(expected, formatDayLabel(date))
+    }
+}

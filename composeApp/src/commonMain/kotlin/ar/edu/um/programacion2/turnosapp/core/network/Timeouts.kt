@@ -22,6 +22,12 @@ object Timeouts {
 
     /** Búsqueda de profesionales y categorías: son locales del catálogo (CU-04). */
     val CATALOG: Duration = 10.seconds
+
+    /**
+     * Disponibilidad (CU-05). Peor caso en turnos: el catálogo (2 s de conexión + 5 s de respuesta) más las ocupaciones
+     * de la cátedra (2 s + 5 s), unos 14 s (`application.yml` de turnos: `catalogo.api.*` y `catedra.api.*`).
+     */
+    val AVAILABILITY: Duration = 20.seconds
 }
 
 /** Pisa el plazo total del pedido (incluye conectar) con el de la operación. */

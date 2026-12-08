@@ -1,0 +1,44 @@
+package ar.edu.um.programacion2.turnosapp.reservation.network
+
+import ar.edu.um.programacion2.turnosapp.core.network.ApiCaller
+import ar.edu.um.programacion2.turnosapp.core.network.ApiResult
+import ar.edu.um.programacion2.turnosapp.core.network.Service
+import ar.edu.um.programacion2.turnosapp.core.network.Timeouts
+import ar.edu.um.programacion2.turnosapp.core.network.requestTimeout
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.Availability
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.parameter
+import kotlinx.datetime.LocalDate
+
+/** Disponibilidad y procesos de reserva en el servicio de turnos (CU-05 a CU-08 de la app). */
+interface ReservationApiService {
+    /** `GET /api/professionals/{professionalId}/availability?from=&to=`, con las fechas como `yyyy-MM-dd` (CU-05). */
+    suspend fun availability(professionalId: Long, from: LocalDate, to: LocalDate): ApiResult<Availability>
+}
+
+/**
+ * Todos los pedidos son autenticados: no llevan la marca `publicRequest()`, así que el token lo agrega `BearerAuth` y
+ * un 401 cierra la sesión (lo hace `ApiCaller`).
+ */
+class KtorReservationApiService(
+    private val client: HttpClient,
+    private val caller: ApiCaller,
+    private val baseUrl: String,
+) : ReservationApiService {
+
+    override suspend fun availability(professionalId: Long, from: LocalDate, to: LocalDate): ApiResult<Availability> =
+        caller.safeCall(
+            service = Service.TURNOS,
+            request = {
+                client.get("$baseUrl/api/professionals/$professionalId/availability") {
+                    requestTimeout(Timeouts.AVAILABILITY)
+                    // LocalDate.toString() es ISO-8601: yyyy-MM-dd, el formato del contrato (§4).
+                    parameter("from", from.toString())
+                    parameter("to", to.toString())
+                }
+            },
+            read = { it.body<Availability>() },
+        )
+}

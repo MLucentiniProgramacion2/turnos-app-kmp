@@ -1,0 +1,211 @@
+package ar.edu.um.programacion2.turnosapp.reservation.network
+
+import ar.edu.um.programacion2.turnosapp.core.network.ApiCaller
+import ar.edu.um.programacion2.turnosapp.core.network.ApiError
+import ar.edu.um.programacion2.turnosapp.core.network.ApiResult
+import ar.edu.um.programacion2.turnosapp.core.network.Service
+import ar.edu.um.programacion2.turnosapp.core.network.Timeouts
+import ar.edu.um.programacion2.turnosapp.core.network.createHttpClient
+import ar.edu.um.programacion2.turnosapp.core.session.SessionStore
+import ar.edu.um.programacion2.turnosapp.reservation.REAL_AVAILABILITY_BODY
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.DayStatus
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
+import io.ktor.client.plugins.HttpTimeoutCapability
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+
+class ReservationApiServiceTest {
+
+    private val store = SessionStore().apply { save("token-1") }
+    private val logs = mutableListOf<String>()
+    private val requests = mutableListOf<HttpRequestData>()
+    private var handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = {
+        respond(REAL_AVAILABILITY_BODY, HttpStatusCode.OK, jsonHeaders)
+    }
+    private val api = KtorReservationApiService(
+        client = createHttpClient(
+            MockEngine { request ->
+                requests += request
+                handler(request)
+            },
+            tokenProvider = { store.token },
+        ),
+        caller = ApiCaller(logger = { logs += it }, sessionStore = store),
+        baseUrl = "http://10.0.2.2:8080",
+    )
+
+    private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+    private val problemHeaders = headersOf(HttpHeaders.ContentType, "application/problem+json")
+
+    private val from = LocalDate(2026, 12, 7)
+    private val to = LocalDate(2026, 12, 13)
+
+    @Test
+    fun availabilityAsksForTheRangeWithIsoDatesTheTokenAndItsTimeout() = runTest {
+        api.availability(professionalId = 202, from = from, to = to)
+
+        val request = requests.single()
+        assertEquals(HttpMethod.Get, request.method)
+        assertEquals("/api/professionals/202/availability", request.url.encodedPath)
+        assertEquals("2026-12-07", request.url.parameters["from"])
+        assertEquals("2026-12-13", request.url.parameters["to"])
+        assertEquals(2, request.url.parameters.names().size)
+        assertEquals("Bearer token-1", request.headers[HttpHeaders.Authorization])
+        assertEquals(
+            Timeouts.AVAILABILITY.inWholeMilliseconds,
+            request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis,
+        )
+    }
+
+    @Test
+    fun theRealResponseIsReadWithEveryDayItsStatusAndItsSlots() = runTest {
+        val availability = (api.availability(202, from, to) as ApiResult.Success).value
+
+        assertEquals(202, availability.professional.id)
+        assertEquals("Martin", availability.professional.firstName)
+        assertEquals("Cardiologia", availability.professional.category.name)
+        assertEquals("America/Argentina/Mendoza", availability.timeZone)
+        assertEquals(from, availability.from)
+        assertEquals(to, availability.to)
+        assertEquals((7..13).map { LocalDate(2026, 12, it) }, availability.days.map { it.date })
+        assertEquals(
+            listOf(
+                DayStatus.NO_SCHEDULE, DayStatus.AVAILABLE, DayStatus.NO_SCHEDULE, DayStatus.AVAILABLE,
+                DayStatus.NO_SCHEDULE, DayStatus.NO_SCHEDULE, DayStatus.NO_SCHEDULE,
+            ),
+            availability.days.map { it.status },
+        )
+        val tuesday = availability.days[1].slots
+        assertEquals(6, tuesday.size)
+        assertEquals(LocalTime(11, 30), tuesday.first().startTime)
+        assertEquals(LocalTime(12, 0), tuesday.first().endTime)
+        assertEquals(4, availability.days[3].slots.size)
+    }
+
+    @Test
+    fun everyDayStatusIsReadAndAnUnknownOneFallsInUnknownWithoutBreakingTheRest() = runTest {
+        handler = {
+            respond(
+                weekWithStatuses("NO_SCHEDULE", "DAY_OVER", "FULLY_BOOKED", "AVAILABLE", "ON_VACATION", "NO_SCHEDULE", "AVAILABLE"),
+                HttpStatusCode.OK,
+                jsonHeaders,
+            )
+        }
+
+        val availability = (api.availability(202, from, to) as ApiResult.Success).value
+
+        assertEquals(
+            listOf(
+                DayStatus.NO_SCHEDULE, DayStatus.DAY_OVER, DayStatus.FULLY_BOOKED, DayStatus.AVAILABLE,
+                DayStatus.UNKNOWN, DayStatus.NO_SCHEDULE, DayStatus.AVAILABLE,
+            ),
+            availability.days.map { it.status },
+        )
+        assertEquals(1, availability.days[3].slots.size)
+        assertEquals(1, availability.days[6].slots.size)
+    }
+
+    @Test
+    fun hoursAreAcceptedWithAndWithoutSeconds() = runTest {
+        handler = {
+            respond(
+                REAL_AVAILABILITY_BODY
+                    .replace("\"11:30:00\"", "\"11:30\"")
+                    .replace("\"12:00:00\"", "\"12:00\""),
+                HttpStatusCode.OK,
+                jsonHeaders,
+            )
+        }
+
+        val slot = (api.availability(202, from, to) as ApiResult.Success).value.days[1].slots.first()
+
+        assertEquals(LocalTime(11, 30), slot.startTime)
+        assertEquals(LocalTime(12, 0), slot.endTime)
+    }
+
+    @Test
+    fun aProblemWithCodeKeepsTheStatusTheCodeAndRetryAfter() = runTest {
+        val cases = listOf(
+            Triple(HttpStatusCode.BadRequest, "INVALID_DATE_RANGE", null),
+            Triple(HttpStatusCode.BadRequest, "PROFESSIONAL_DISABLED", null),
+            Triple(HttpStatusCode.NotFound, "PROFESSIONAL_NOT_FOUND", null),
+            Triple(HttpStatusCode.ServiceUnavailable, "CATALOG_UNAVAILABLE", "30"),
+            Triple(HttpStatusCode.ServiceUnavailable, "CATEDRA_UNAVAILABLE", null),
+        )
+        for ((status, code, retryAfter) in cases) {
+            handler = {
+                val headers = if (retryAfter == null) problemHeaders
+                else headersOf(HttpHeaders.ContentType to listOf("application/problem+json"), HttpHeaders.RetryAfter to listOf(retryAfter))
+                respond("""{"status":${status.value},"code":"$code","detail":"x"}""", status, headers)
+            }
+
+            val error = assertIs<ApiError.Http>((api.availability(202, from, to) as ApiResult.Failure).error)
+
+            assertEquals(Service.TURNOS, error.service)
+            assertEquals(status.value, error.status)
+            assertEquals(code, error.code)
+            assertEquals(retryAfter?.toLong(), error.retryAfterSeconds)
+        }
+    }
+
+    @Test
+    fun aRealInvalidDateRangeBodyIsRead() = runTest {
+        // Medido con curl -i, con from = ayer (issue #9).
+        handler = {
+            respond(
+                """{"detail":"No se pueden consultar fechas pasadas","instance":"/api/professionals/202/availability","status":400,"title":"Bad Request","type":"https://www.jhipster.tech/problem/problem-with-message","code":"INVALID_DATE_RANGE","message":"error.http.400","path":"/api/professionals/202/availability"}""",
+                HttpStatusCode.BadRequest,
+                problemHeaders,
+            )
+        }
+
+        val error = assertIs<ApiError.Http>((api.availability(202, from, to) as ApiResult.Failure).error)
+
+        assertEquals(400, error.status)
+        assertEquals("INVALID_DATE_RANGE", error.code)
+    }
+
+    @Test
+    fun a401WithoutBodyExpiresTheSessionThatSentIt() = runTest {
+        handler = { respond("", HttpStatusCode.Unauthorized) }
+
+        val error = assertIs<ApiError.Http>((api.availability(202, from, to) as ApiResult.Failure).error)
+
+        assertEquals(401, error.status)
+        assertNull(error.code)
+        assertNull(store.session.value)
+    }
+
+    @Test
+    fun anExpiredTimeoutIsNoResponseAndARefusedConnectionIsCouldNotConnect() = runTest {
+        handler = { throw HttpRequestTimeoutException("http://10.0.2.2:8080", Timeouts.AVAILABILITY.inWholeMilliseconds) }
+        assertEquals(ApiError.NoResponse(Service.TURNOS), (api.availability(202, from, to) as ApiResult.Failure).error)
+
+        handler = { throw ConnectTimeoutException("connect timeout") }
+        assertEquals(ApiError.CouldNotConnect(Service.TURNOS), (api.availability(202, from, to) as ApiResult.Failure).error)
+    }
+
+    private fun weekWithStatuses(vararg statuses: String): String {
+        val days = statuses.mapIndexed { index, status ->
+            val slots = if (status == "AVAILABLE") """[{"startTime":"10:00:00","endTime":"10:30:00"}]""" else "[]"
+            """{"date":"2026-12-${(7 + index).toString().padStart(2, '0')}","status":"$status","slots":$slots}"""
+        }
+        return """{"professional":{"id":202,"firstName":"Martin","lastName":"Rivas","category":{"id":101,"name":"Cardiologia","enabled":true}},""" +
+            """"from":"2026-12-07","to":"2026-12-13","timeZone":"America/Argentina/Mendoza","days":[${days.joinToString(",")}]}"""
+    }
+}
