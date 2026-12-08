@@ -1,12 +1,10 @@
-# CU-11: Ver el estado del catálogo (opcional)
+# CU-11: Ver el estado del catálogo
 
 ## Objetivo
 
 Que el usuario vea con qué versión del catálogo se están resolviendo las búsquedas y si la sincronización tiene un
 error vigente. Sirve sobre todo para mostrar desde la app las evidencias de sincronización: inicialización desde
 snapshot, actualización incremental y recuperación.
-
-Es opcional: es lo último que se implementa y lo primero que se recorta si el tiempo aprieta (DPA-15).
 
 ## Actores
 
