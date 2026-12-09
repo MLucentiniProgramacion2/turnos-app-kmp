@@ -43,7 +43,9 @@ El detalle (casos de uso, contratos que consume y decisiones DPA-01 a DPA-16) es
     turnos;
   - consultar mis reservas (CU-09): solo las propias, por grupos (en curso, confirmadas y terminadas), con "Cargar
     más" y un aviso si el servicio de turnos no pudo actualizarlas con la cátedra. La lista se recarga cada vez que la
-    pestaña vuelve a verse, y tocar una reserva abre su proceso.
+    pestaña vuelve a verse, y tocar una reserva abre su proceso;
+  - cancelar una reserva confirmada (CU-10) desde su proceso, con un motivo opcional. Distingue "no se canceló" de
+    "puede que se haya cancelado" y, en el segundo caso, permite reintentar (es seguro) o releer el proceso.
 - La pantalla principal tiene tres pestañas: Buscar, Mis reservas y Cuenta.
 
 ## Requisitos

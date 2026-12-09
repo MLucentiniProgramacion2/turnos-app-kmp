@@ -61,6 +61,18 @@ const val REAL_MY_RESERVATIONS_OUT_OF_RANGE_BODY = """{"page":5,"size":20,"total
 /** El `400` real de `?status=NO_EXISTE` (issue #11): `VALIDATION_ERROR` con el `fieldError` de `status`. */
 const val REAL_MY_RESERVATIONS_INVALID_STATUS_BODY = """{"detail":"Invalid request parameters","instance":"/api/reservation-processes","status":400,"title":"Method argument not valid","type":"https://www.jhipster.tech/problem/constraint-violation","message":"error.validation","path":"/api/reservation-processes","fieldErrors":[{"field":"status","message":"Failed to convert value","objectName":"myReservationsParams"}],"code":"VALIDATION_ERROR"}"""
 
+/**
+ * El `409 RESERVATION_NOT_CANCELLABLE` real de `POST .../cancel` sobre un proceso `EXPIRED`, sin cuerpo ni
+ * `Content-Type` (issue #11): `processStatus` trae el estado local; el `status` del cuerpo es el número HTTP.
+ */
+const val REAL_CANCEL_NOT_CANCELLABLE_BODY = """{"detail":"Solo se pueden cancelar reservas confirmadas","instance":"/api/reservation-processes/1a340fad-a6e9-4055-b1a1-ae3787a481f4/cancel","status":409,"title":"Conflict","type":"https://www.jhipster.tech/problem/problem-with-message","code":"RESERVATION_NOT_CANCELLABLE","processStatus":"EXPIRED","message":"error.http.409","path":"/api/reservation-processes/1a340fad-a6e9-4055-b1a1-ae3787a481f4/cancel"}"""
+
+/**
+ * El proceso 5 real después de cancelarlo con la app (`GET /api/reservation-processes/{id}`, issue #11): `CANCELLED`,
+ * con `confirmation` y `cancellation.cancelledAt`. El motivo real se reemplazó por "Motivo ficticio" (DPA-10).
+ */
+const val REAL_CANCELLED_PROCESS_BODY = """{"id":"50b20ddf-1eb2-4864-b20e-40a0560600d7","status":"CANCELLED","expiresAt":"2026-12-08T05:35:53.804326Z","appointment":{"professionalId":202,"date":"2027-01-26","startTime":"11:30:00","endTime":"12:00:00"},"professional":{"firstName":"Martin","lastName":"Rivas","categoryName":"Cardiologia","slotDurationMinutes":30},"phoneRequest":{"message":"Ingrese un numero de telefono para continuar."},"confirmation":{"confirmedAt":"2026-12-08T05:26:46.912629Z"},"cancellation":{"reason":"Motivo ficticio","cancelledAt":"2026-12-09T00:43:57.541234Z"}}"""
+
 /** Una semana de 7 días desde [from], todos con [status] salvo los de [overrides]. */
 fun availability(
     from: LocalDate,

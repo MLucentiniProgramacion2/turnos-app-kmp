@@ -29,6 +29,15 @@ data class SubmitPhoneRequest(val phoneNumber: String) {
 }
 
 /**
+ * El cuerpo de `POST /api/reservation-processes/{id}/cancel` (CU-10): el motivo, ya sin los espacios de los extremos.
+ * Solo se manda si queda algo; si no, el pedido va sin cuerpo. Es un dato personal (DPA-10): [toString] no lo muestra.
+ */
+@Serializable
+data class CancelReservationRequest(val reason: String) {
+    override fun toString(): String = "CancelReservationRequest(reason=***)"
+}
+
+/**
  * Un proceso de reserva de turnos ("El proceso de reserva" en `api-rest.md` de turnos): lo devuelven reservar (CU-06),
  * el estado (CU-07) y el teléfono (CU-08). Los bloques que no corresponden al estado no vienen. No trae el teléfono ni
  * los nombres del paciente: no hay nada que ocultar en su `toString()`.

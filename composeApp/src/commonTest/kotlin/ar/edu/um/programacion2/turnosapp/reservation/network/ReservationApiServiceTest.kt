@@ -10,6 +10,8 @@ import ar.edu.um.programacion2.turnosapp.core.network.Timeouts
 import ar.edu.um.programacion2.turnosapp.core.network.createHttpClient
 import ar.edu.um.programacion2.turnosapp.core.session.SessionStore
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_AVAILABILITY_BODY
+import ar.edu.um.programacion2.turnosapp.reservation.REAL_CANCELLED_PROCESS_BODY
+import ar.edu.um.programacion2.turnosapp.reservation.REAL_CANCEL_NOT_CANCELLABLE_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_MY_RESERVATIONS_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_MY_RESERVATIONS_INVALID_STATUS_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_MY_RESERVATIONS_OUT_OF_RANGE_BODY
@@ -18,6 +20,7 @@ import ar.edu.um.programacion2.turnosapp.reservation.REAL_PROCESS_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_PROCESS_CLOSED_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_RESERVATION_IN_PROGRESS_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.DayStatus
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.CancelReservationRequest
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessStatus
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.SubmitPhoneRequest
 import ar.edu.um.programacion2.turnosapp.reservation.ui.ReservationFilter
@@ -32,6 +35,7 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlin.test.Test
@@ -521,6 +525,89 @@ class ReservationApiServiceTest {
 
         handler = { throw ConnectTimeoutException("connect timeout") }
         assertEquals(ApiError.CouldNotConnect(Service.TURNOS), (api.myReservations(emptyList(), 0) as ApiResult.Failure).error)
+    }
+
+    @Test
+    fun cancelSendsTheTrimmedReasonWithTheTokenAndItsTimeout() = runTest {
+        handler = { respond(REAL_PROCESS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        // D4: sin los espacios de los extremos.
+        api.cancel("process-1", "  motivo  ")
+
+        val request = requests.single()
+        assertEquals(HttpMethod.Post, request.method)
+        assertEquals("/api/reservation-processes/process-1/cancel", request.url.encodedPath)
+        assertEquals("application/json", request.body.contentType?.withoutParameters()?.toString())
+        assertEquals(
+            Json.parseToJsonElement("""{"reason":"motivo"}""").jsonObject,
+            Json.parseToJsonElement((request.body as TextContent).text).jsonObject,
+        )
+        assertEquals("Bearer token-1", request.headers[HttpHeaders.Authorization])
+        assertEquals(
+            Timeouts.CANCEL.inWholeMilliseconds,
+            request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis,
+        )
+    }
+
+    @Test
+    fun theRealCancelledProcessIsReadWithItsCancellation() = runTest {
+        handler = { respond(REAL_CANCELLED_PROCESS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        val process = (api.cancel("50b20ddf-1eb2-4864-b20e-40a0560600d7", "Motivo ficticio") as ApiResult.Success).value
+
+        assertEquals(ProcessStatus.CANCELLED, process.status)
+        assertEquals("Motivo ficticio", process.cancellation?.reason)
+        assertEquals(Instant.parse("2026-12-09T00:43:57.541234Z"), process.cancellation?.cancelledAt)
+        assertEquals(Instant.parse("2026-12-08T05:26:46.912629Z"), process.confirmation?.confirmedAt)
+        // El motivo tampoco va al toString del proceso (DPA-10).
+        assertTrue("Motivo ficticio" !in process.toString(), process.toString())
+    }
+
+    @Test
+    fun aBlankEmptyOrMissingReasonTravelsWithoutBodyNorContentType() = runTest {
+        handler = { respond(REAL_PROCESS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        for (reason in listOf("   ", "", null)) {
+            requests.clear()
+            api.cancel("process-1", reason)
+
+            val request = requests.single()
+            assertIs<OutgoingContent.NoContent>(request.body, "motivo: [$reason]")
+            assertNull(request.body.contentType, "motivo: [$reason]")
+            assertNull(request.headers[HttpHeaders.ContentType], "motivo: [$reason]")
+            assertEquals("Bearer token-1", request.headers[HttpHeaders.Authorization])
+        }
+    }
+
+    @Test
+    fun theRealNotCancellableBodyKeepsItsCodeAndTheLocalStatus() = runTest {
+        handler = { respond(REAL_CANCEL_NOT_CANCELLABLE_BODY, HttpStatusCode.Conflict, problemHeaders) }
+
+        val error = assertIs<ApiError.Http>((api.cancel("process-1", null) as ApiResult.Failure).error)
+
+        assertEquals(409, error.status)
+        assertEquals("RESERVATION_NOT_CANCELLABLE", error.code)
+        assertEquals("EXPIRED", error.stringProperty("processStatus"))
+    }
+
+    @Test
+    fun theReasonNeverGoesToTheLogNorToToString() = runTest {
+        handler = { respond("""{"status":503,"code":"CATEDRA_UNAVAILABLE"}""", HttpStatusCode.ServiceUnavailable, problemHeaders) }
+
+        api.cancel("process-1", "motivo secreto")
+
+        assertTrue(logs.isNotEmpty())
+        assertTrue(logs.none { "secreto" in it }, "$logs")
+        assertEquals("CancelReservationRequest(reason=***)", CancelReservationRequest("motivo secreto").toString())
+    }
+
+    @Test
+    fun cancelWithoutAnswerIsNoResponseAndWithoutConnectionIsCouldNotConnect() = runTest {
+        handler = { throw HttpRequestTimeoutException("http://10.0.2.2:8080", Timeouts.CANCEL.inWholeMilliseconds) }
+        assertEquals(ApiError.NoResponse(Service.TURNOS), (api.cancel("process-1", null) as ApiResult.Failure).error)
+
+        handler = { throw ConnectTimeoutException("connect timeout") }
+        assertEquals(ApiError.CouldNotConnect(Service.TURNOS), (api.cancel("process-1", null) as ApiResult.Failure).error)
     }
 
     private fun weekWithStatuses(vararg statuses: String): String {

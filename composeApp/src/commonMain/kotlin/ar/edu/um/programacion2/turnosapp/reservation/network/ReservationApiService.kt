@@ -7,6 +7,7 @@ import ar.edu.um.programacion2.turnosapp.core.network.Timeouts
 import ar.edu.um.programacion2.turnosapp.core.network.requestTimeout
 import ar.edu.um.programacion2.turnosapp.core.time.formatTime
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.Availability
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.CancelReservationRequest
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessStatus
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcess
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcessPage
@@ -23,7 +24,7 @@ import io.ktor.http.contentType
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
-/** Disponibilidad y procesos de reserva en el servicio de turnos (CU-05 a CU-09 de la app). */
+/** Disponibilidad y procesos de reserva en el servicio de turnos (CU-05 a CU-10 de la app). */
 interface ReservationApiService {
     /** `GET /api/professionals/{professionalId}/availability?from=&to=`, con las fechas como `yyyy-MM-dd` (CU-05). */
     suspend fun availability(professionalId: Long, from: LocalDate, to: LocalDate): ApiResult<Availability>
@@ -52,6 +53,13 @@ interface ReservationApiService {
         page: Int,
         size: Int = PAGE_SIZE,
     ): ApiResult<ReservationProcessPage>
+
+    /**
+     * CU-10: cancela una reserva confirmada propia. El motivo viaja sin los espacios de los extremos; si es `null` o
+     * queda vacío, el pedido va sin cuerpo (turnos acepta las dos formas). `200` es idempotente: algo ya cancelado
+     * devuelve su estado.
+     */
+    suspend fun cancel(processId: String, reason: String?): ApiResult<ReservationProcess>
 
     companion object {
         /** De a 20, como el valor por defecto de turnos (DPA-14). */
@@ -143,4 +151,21 @@ class KtorReservationApiService(
             },
             read = { it.body<ReservationProcessPage>() },
         )
+
+    override suspend fun cancel(processId: String, reason: String?): ApiResult<ReservationProcess> {
+        val trimmed = reason?.trim()?.takeIf { it.isNotEmpty() }
+        return caller.safeCall(
+            service = Service.TURNOS,
+            request = {
+                client.post("$baseUrl/api/reservation-processes/$processId/cancel") {
+                    requestTimeout(Timeouts.CANCEL)
+                    if (trimmed != null) {
+                        contentType(ContentType.Application.Json)
+                        setBody(CancelReservationRequest(trimmed))
+                    }
+                }
+            },
+            read = { it.body<ReservationProcess>() },
+        )
+    }
 }

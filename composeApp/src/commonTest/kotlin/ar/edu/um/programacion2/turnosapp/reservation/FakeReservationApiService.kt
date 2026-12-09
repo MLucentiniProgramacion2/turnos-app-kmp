@@ -126,6 +126,25 @@ class FakeReservationApiService : ReservationApiService {
         gate?.await()
         return result
     }
+
+    /** Las respuestas de cancelar, en orden; si se vacía, el proceso en `CANCELLED`. */
+    val cancelResponses = ArrayDeque<ApiResult<ReservationProcess>>()
+
+    /** Cada motivo recibido, tal como llegó al servicio (el recorte lo hace la implementación Ktor). */
+    val cancelRequests = mutableListOf<String?>()
+
+    /** Como [availabilityGate], para cancelar. */
+    var cancelGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun cancel(processId: String, reason: String?): ApiResult<ReservationProcess> {
+        cancelRequests += reason
+        val gate = cancelGate
+        cancelGate = null
+        val result = cancelResponses.removeFirstOrNull()
+            ?: ApiResult.Success(reservationProcess(status = ProcessStatus.CANCELLED))
+        gate?.await()
+        return result
+    }
 }
 
 /** Una página de Mis reservas con los procesos [ids] (en ese orden), en [status]. */

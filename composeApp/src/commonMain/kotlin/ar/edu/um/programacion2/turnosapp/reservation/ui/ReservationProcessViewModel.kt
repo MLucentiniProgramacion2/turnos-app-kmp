@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ar.edu.um.programacion2.turnosapp.core.network.ApiError
 import ar.edu.um.programacion2.turnosapp.core.network.ApiResult
+import ar.edu.um.programacion2.turnosapp.core.ui.commonErrorMessage
+import ar.edu.um.programacion2.turnosapp.core.ui.limitUtf16
 import ar.edu.um.programacion2.turnosapp.reservation.network.ReservationApiService
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessStatus
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcess
@@ -43,7 +45,7 @@ enum class PollProblem {
     ERROR_RESPONSE,
 }
 
-/** Lo que dibuja la pantalla del proceso (CU-07 y CU-08). */
+/** Lo que dibuja la pantalla del proceso (CU-07, CU-08 y CU-10). */
 data class ReservationProcessUiState(
     /** El último proceso leído, o `null` si todavía no se pudo leer. */
     val process: ReservationProcess? = null,
@@ -59,6 +61,34 @@ data class ReservationProcessUiState(
     val phoneMessage: String? = null,
     /** CU-08: turnos respondió `409 RESERVATION_EXPIRED`. Desde ahí el formulario no vuelve (decisión 7c). */
     val phoneDeadlinePassed: Boolean = false,
+    /** CU-10: el diálogo de cancelar a la vista. */
+    val cancelDialogOpen: Boolean = false,
+    /** CU-10: lo escrito en el motivo. Sale del estado al mandar (DPA-10). */
+    val reason: String = "",
+    val isCancelling: Boolean = false,
+    /**
+     * CU-10: el resultado de la última cancelación que falló. Con el diálogo abierto se ve adentro; cerrado, en la
+     * pantalla (el de un resultado incierto o el que llevó a releer).
+     */
+    val cancelMessage: String? = null,
+    /**
+     * CU-10: la última cancelación puede haberse aplicado (sin respuesta, `CANCELLATION_OUTCOME_UNKNOWN`, `500`, `502`
+     * o un error desconocido). Se va con otro envío o con una relectura que muestra otro estado.
+     */
+    val cancelUncertain: Boolean = false,
+    /**
+     * CU-10: la última cancelación respondió `409 RESERVATION_NOT_CANCELLABLE`. Decide qué dice la relectura si la
+     * sigue mostrando confirmada. Se va con lo mismo que el mensaje: al abrir el diálogo, al mandar otra o si corta.
+     */
+    val notCancellable: Boolean = false,
+    /** CU-10: el envío que falló llevaba motivo y el diálogo sigue abierto. Se va al escribir, mandar o cerrar. */
+    val reasonCleared: Boolean = false,
+    /** CU-10: una relectura del proceso en curso ("Actualizar" o la de un `409`, `500` o `502`). */
+    val isRefreshing: Boolean = false,
+    /** CU-10: después de un resultado incierto, la relectura la sigue mostrando confirmada ([STILL_CONFIRMED_TEXT]). */
+    val stillConfirmed: Boolean = false,
+    /** CU-10: la última relectura falló. */
+    val refreshMessage: String? = null,
 ) {
     /** El proceso pide el teléfono: `PHONE_REQUESTED` o, después de un rechazo, `PHONE_REJECTED`. */
     private val phoneRequested: Boolean
@@ -75,7 +105,29 @@ data class ReservationProcessUiState(
      * La flecha "atrás" habilitada: no hay un envío del teléfono en curso. Salir de la pantalla destruye el ViewModel y
      * cancela el envío sin saber si llegó a turnos (CU-08, 3d). El "atrás" del sistema sigue andando, como en CU-06.
      */
-    val canLeave: Boolean get() = !isSubmittingPhone
+    val canLeave: Boolean get() = !isSubmittingPhone && !isCancelling
+
+    /** CU-10: "Cancelar reserva" a la vista: el proceso está confirmado según la última lectura y no se cortó. */
+    val canCancel: Boolean
+        get() = process?.status == ProcessStatus.CONFIRMED && stop == null && !isCancelling && !cancelDialogOpen
+
+    /** CU-10: el botón del diálogo habilitado. Un motivo vacío también se manda: es cancelar sin motivo. */
+    val canConfirmCancel: Boolean get() = cancelDialogOpen && !isCancelling
+
+    /** CU-10: "Actualizar" a la vista fuera del diálogo: un resultado incierto o una relectura que falló. */
+    val showRefresh: Boolean
+        get() = !cancelDialogOpen && stop == null && (cancelUncertain || refreshMessage != null)
+
+    val canRefresh: Boolean get() = !isRefreshing && !isCancelling
+
+    /**
+     * CU-10: "Ir a Mis reservas" fuera del diálogo (el pedido explícito de CU-09, que recarga la lista): después de un
+     * resultado incierto, porque "Actualizar" relee solo lo local y Mis reservas converge con la cátedra; o después de
+     * un `409` cuya relectura la sigue mostrando confirmada, la discrepancia que corrige Mis reservas.
+     */
+    val showMyReservations: Boolean
+        get() = !cancelDialogOpen && stop == null && !isCancelling &&
+            (cancelUncertain || (notCancellable && !isRefreshing && process?.status == ProcessStatus.CONFIRMED))
 
     /** "Enviar" habilitado: el formulario a la vista, sin un envío en curso y con algo escrito. */
     val canSubmitPhone: Boolean get() = showPhoneForm && !isSubmittingPhone && phone.isNotBlank()
@@ -101,18 +153,23 @@ data class ReservationProcessUiState(
             else -> emptyList()
         }
 
-    // El teléfono es un dato personal (DPA-10): no va a ningún toString().
+    // El teléfono y el motivo son datos personales (DPA-10): no van a ningún toString().
     override fun toString(): String =
         "ReservationProcessUiState(process=$process, pollProblem=$pollProblem, remaining=$remaining, stop=$stop, " +
             "phone=***, isSubmittingPhone=$isSubmittingPhone, phoneMessage=$phoneMessage, " +
-            "phoneDeadlinePassed=$phoneDeadlinePassed)"
+            "phoneDeadlinePassed=$phoneDeadlinePassed, cancelDialogOpen=$cancelDialogOpen, reason=***, " +
+            "isCancelling=$isCancelling, cancelMessage=$cancelMessage, cancelUncertain=$cancelUncertain, " +
+            "notCancellable=$notCancellable, " +
+            "reasonCleared=$reasonCleared, isRefreshing=$isRefreshing, stillConfirmed=$stillConfirmed, " +
+            "refreshMessage=$refreshMessage)"
 }
 
 /**
- * Seguir el proceso de reserva (CU-07, DPA-08) e informar el teléfono (CU-08). Consulta cada 2 s solo mientras la
- * pantalla se ve ([onVisible] y [onHidden]) y corta en `CONFIRMED` o un estado final, en `expiresAt` + 1 minuto o a los
- * 12 minutos sin `expiresAt` ([pollDecision]). Un error no corta. La cuenta regresiva se recalcula cada segundo con el
- * [clock]; no se descuenta. Mientras se envía el teléfono, la consulta se pausa.
+ * Seguir el proceso de reserva (CU-07, DPA-08), informar el teléfono (CU-08) y cancelar una reserva confirmada (CU-10).
+ * Consulta cada 2 s solo mientras la pantalla se ve ([onVisible] y [onHidden]) y corta en `CONFIRMED` o un estado
+ * final, en `expiresAt` + 1 minuto o a los 12 minutos sin `expiresAt` ([pollDecision]). Un error no corta. La cuenta
+ * regresiva se recalcula cada segundo con el [clock]; no se descuenta. Mientras se envía el teléfono, la consulta se
+ * pausa. Cancelar no consulta periódicamente: el proceso confirmado ya no se sigue, y se relee una vez si hace falta.
  */
 class ReservationProcessViewModel(
     private val processId: String,
@@ -129,6 +186,10 @@ class ReservationProcessViewModel(
     private var pollJob: Job? = null
     private var tickJob: Job? = null
     private var phoneJob: Job? = null
+    private var cancelJob: Job? = null
+
+    /** CU-10: una sola lectura, nunca la consulta periódica (el proceso confirmado ya no se sigue). */
+    private var refreshJob: Job? = null
 
     /** La pantalla se ve: al terminar un envío del teléfono, la consulta se reanuda solo si se ve. */
     private var visible = false
@@ -228,6 +289,185 @@ class ReservationProcessViewModel(
                 phoneDeadlinePassed = it.phoneDeadlinePassed || failure.effect == PhoneFailureEffect.DEADLINE_PASSED,
                 stop = it.stop ?: stop,
             )
+        }
+    }
+
+    /** CU-10: "Cancelar reserva" abre el diálogo con el motivo vacío. */
+    fun onCancelRequested() {
+        if (!_uiState.value.canCancel) return
+        _uiState.update {
+            it.copy(
+                cancelDialogOpen = true,
+                reason = "",
+                cancelMessage = null,
+                notCancellable = false,
+                refreshMessage = null,
+                reasonCleared = false,
+            )
+        }
+    }
+
+    /** CU-10: lo escrito en el motivo, recortado al límite de turnos. Con un envío en curso no cambia. */
+    fun onReasonChanged(text: String) {
+        val state = _uiState.value
+        if (!state.cancelDialogOpen || state.isCancelling) return
+        _uiState.update { it.copy(reason = limitUtf16(text, CANCEL_REASON_MAX_LENGTH), reasonCleared = false) }
+    }
+
+    /**
+     * CU-10: manda la cancelación (también "Reintentar", que es seguro: cancelar algo cancelado devuelve su estado). El
+     * motivo sale del estado antes de mandarlo, salga como salga (DPA-10). Una relectura en curso se cancela: su
+     * respuesta, vieja, podría tapar la de la cancelación.
+     */
+    fun onCancelConfirmed() {
+        val state = _uiState.value
+        if (!state.canConfirmCancel) return
+        val reason = state.reason
+        val hadReason = reason.isNotBlank()
+        refreshJob?.cancel()
+        refreshJob = null
+        _uiState.update {
+            it.copy(
+                reason = "",
+                isCancelling = true,
+                cancelMessage = null,
+                cancelUncertain = false,
+                notCancellable = false,
+                reasonCleared = false,
+                isRefreshing = false,
+                stillConfirmed = false,
+                refreshMessage = null,
+            )
+        }
+        cancelJob = viewModelScope.launch {
+            when (val result = reservationApi.cancel(processId, reason)) {
+                is ApiResult.Success -> _uiState.update {
+                    it.copy(
+                        process = result.value,
+                        isCancelling = false,
+                        cancelDialogOpen = false,
+                        pollProblem = null,
+                        remaining = remainingOf(result.value),
+                    )
+                }
+                is ApiResult.Failure -> onCancelFailure(cancelFailure(result.error), hadReason)
+            }
+            cancelJob = null
+        }
+    }
+
+    private fun onCancelFailure(failure: CancelFailure, hadReason: Boolean) {
+        when (failure.effect) {
+            CancelFailureEffect.STAY_IN_DIALOG -> _uiState.update {
+                it.copy(
+                    isCancelling = false,
+                    cancelMessage = failure.message,
+                    cancelUncertain = failure.uncertain,
+                    reasonCleared = hadReason,
+                )
+            }
+            CancelFailureEffect.REREAD -> {
+                _uiState.update {
+                    it.copy(
+                        isCancelling = false,
+                        cancelDialogOpen = false,
+                        cancelMessage = failure.message,
+                        cancelUncertain = failure.uncertain,
+                        notCancellable = failure.notCancellable,
+                    )
+                }
+                refreshOnce()
+            }
+            CancelFailureEffect.NOT_FOUND -> closeCancel(ProcessStop.NOT_FOUND)
+            CancelFailureEffect.SESSION_ENDED -> closeCancel(ProcessStop.SESSION_ENDED)
+        }
+    }
+
+    private fun closeCancel(stop: ProcessStop) {
+        _uiState.update {
+            it.copy(
+                isCancelling = false,
+                isRefreshing = false,
+                cancelDialogOpen = false,
+                cancelMessage = null,
+                cancelUncertain = false,
+                notCancellable = false,
+                stillConfirmed = false,
+                refreshMessage = null,
+                stop = it.stop ?: stop,
+            )
+        }
+    }
+
+    /**
+     * CU-10: "Volver" cierra el diálogo y descarta el motivo. Con un envío en curso no hace nada: cerrar no lo
+     * cortaría, y su resultado se tiene que ver. Si el resultado es incierto, el mensaje queda en la pantalla con
+     * "Actualizar".
+     */
+    fun onCancelDismissed() {
+        val state = _uiState.value
+        if (!state.cancelDialogOpen || state.isCancelling) return
+        _uiState.update {
+            it.copy(
+                cancelDialogOpen = false,
+                reason = "",
+                reasonCleared = false,
+                cancelMessage = if (it.cancelUncertain) it.cancelMessage else null,
+            )
+        }
+    }
+
+    /**
+     * CU-10: "Actualizar" relee el proceso una vez. Lee solo lo local de turnos: si la cancelación llegó a la cátedra,
+     * puede tardar en verse (por eso la app no relee sola antes de mostrar "puede que se haya cancelado", DPA-07).
+     */
+    fun onRefresh() {
+        if (!_uiState.value.canRefresh) return
+        _uiState.update { it.copy(cancelDialogOpen = false, reason = "", reasonCleared = false) }
+        refreshOnce()
+    }
+
+    private fun refreshOnce() {
+        refreshJob?.cancel()
+        _uiState.update { it.copy(isRefreshing = true, refreshMessage = null) }
+        refreshJob = viewModelScope.launch {
+            when (val result = reservationApi.process(processId)) {
+                is ApiResult.Success -> _uiState.update { reread(it, result.value) }
+                is ApiResult.Failure -> onRefreshError(result.error)
+            }
+            refreshJob = null
+        }
+    }
+
+    /**
+     * Lo que deja una relectura de CU-10. Si sigue confirmada después de un resultado incierto, el aviso de
+     * [STILL_CONFIRMED_TEXT] reemplaza al mensaje (y "Actualizar" sigue); después de un `409` ([notCancellable]), se
+     * agrega "Revisá Mis reservas". Otro estado se muestra tal cual y se va la marca de incierto.
+     */
+    private fun reread(state: ReservationProcessUiState, process: ReservationProcess): ReservationProcessUiState {
+        val confirmed = process.status == ProcessStatus.CONFIRMED
+        val message = when {
+            state.cancelUncertain -> null
+            confirmed && state.notCancellable -> NOT_CANCELLABLE_STILL_CONFIRMED_TEXT
+            else -> state.cancelMessage
+        }
+        return state.copy(
+            process = process,
+            isRefreshing = false,
+            pollProblem = null,
+            remaining = remainingOf(process),
+            cancelMessage = message,
+            cancelUncertain = confirmed && state.cancelUncertain,
+            stillConfirmed = confirmed && state.cancelUncertain,
+        )
+    }
+
+    private fun onRefreshError(error: ApiError) {
+        val status = (error as? ApiError.Http)?.status
+        when {
+            status == 404 && error.code == "RESERVATION_PROCESS_NOT_FOUND" -> closeCancel(ProcessStop.NOT_FOUND)
+            status == 401 -> closeCancel(ProcessStop.SESSION_ENDED)
+            else -> _uiState.update { it.copy(isRefreshing = false, refreshMessage = commonErrorMessage(error)) }
         }
     }
 

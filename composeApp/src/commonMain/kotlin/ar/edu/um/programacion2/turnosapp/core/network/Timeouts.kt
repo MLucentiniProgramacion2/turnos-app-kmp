@@ -56,6 +56,12 @@ object Timeouts {
      * lecturas y escrituras locales de la convergencia. No tiene efectos para la app: sin respuesta es solo un error.
      */
     val MY_RESERVATIONS: Duration = 20.seconds
+
+    /**
+     * Cancelar una reserva (CU-10). Peor caso en turnos: una llamada a la cátedra, 2 s de conexión y 5 s de respuesta
+     * (DPT-13), unos 7 s, más lo local. Con efectos: sin respuesta a tiempo es "no sabemos" (DPA-07).
+     */
+    val CANCEL: Duration = 15.seconds
 }
 
 /** Pisa el plazo total del pedido (incluye conectar) con el de la operación. */

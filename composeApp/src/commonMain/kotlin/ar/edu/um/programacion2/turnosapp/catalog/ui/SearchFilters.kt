@@ -5,6 +5,7 @@ import ar.edu.um.programacion2.turnosapp.catalog.network.model.ProfessionalQuery
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.Weekday
 import ar.edu.um.programacion2.turnosapp.core.network.ApiError
 import ar.edu.um.programacion2.turnosapp.core.ui.commonErrorMessage
+import ar.edu.um.programacion2.turnosapp.core.ui.limitUtf16
 
 /** "Habilitados" (sin parámetro: el catálogo toma `true`) o "Deshabilitados" (`enabled=false`). */
 enum class StatusFilter { ENABLED, DISABLED }
@@ -27,16 +28,8 @@ data class SearchFilters(
  */
 const val NAME_MAX_LENGTH = 100
 
-/**
- * El nombre recortado a [NAME_MAX_LENGTH]. `String.length` cuenta unidades UTF-16, igual que `@Size` de Java en el
- * catálogo: los 100 de la app y los del catálogo son la misma medida. Un emoji ocupa dos unidades (un par de
- * surrogates); si el corte cae entre las dos, se corta una antes para no dejar medio carácter al final.
- */
-fun limitName(text: String): String {
-    if (text.length <= NAME_MAX_LENGTH) return text
-    val end = if (text[NAME_MAX_LENGTH - 1].isHighSurrogate()) NAME_MAX_LENGTH - 1 else NAME_MAX_LENGTH
-    return text.substring(0, end)
-}
+/** El nombre recortado a [NAME_MAX_LENGTH], sin partir un emoji ([limitUtf16]). */
+fun limitName(text: String): String = limitUtf16(text, NAME_MAX_LENGTH)
 
 /**
  * Lo que se manda al catálogo (contrato de CU-05 del catálogo): el nombre sin los espacios de los extremos y, si queda
