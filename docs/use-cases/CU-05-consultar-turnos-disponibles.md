@@ -88,8 +88,8 @@ El usuario toca un profesional habilitado en la búsqueda (CU-04).
 ## El estado de cada día (DPT-25 de turnos)
 
 El estado de cada día lo sumó turnos en su
-[issue #19](https://github.com/MLucentiniProgramacion2/turnos-service/issues/19), a pedido del profesor: que el usuario
-distinga "no atiende" de "está todo ocupado" (DPT-25). La app muestra el motivo que informa turnos y no lo deduce:
+[issue #19](https://github.com/MLucentiniProgramacion2/turnos-service/issues/19): que el usuario distinga "no atiende" de
+"está todo ocupado" (DPT-25). La app muestra el motivo que informa turnos y no lo deduce:
 `slots` siguen siendo solo los turnos libres, así que la app no ve los ocupados ni los horarios del profesional.
 
 ## En la app (MVVM)
