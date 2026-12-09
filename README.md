@@ -17,6 +17,11 @@ principal.
 El detalle (casos de uso, contratos que consume y decisiones DPA-01 a DPA-16) está en
 [`docs/use-cases/README.md`](docs/use-cases/README.md).
 
+La documentación del sistema completo (la app, turnos y catálogo) está en el repositorio DOCUMENTACION:
+[arquitectura](https://github.com/MLucentiniProgramacion2/DOCUMENTACION/blob/main/ARQUITECTURA.md), [seguridad](https://github.com/MLucentiniProgramacion2/DOCUMENTACION/blob/main/SEGURIDAD.md),
+[cómo levantar todo](https://github.com/MLucentiniProgramacion2/DOCUMENTACION/blob/main/EJECUCION.md), [evidencias del §11](https://github.com/MLucentiniProgramacion2/DOCUMENTACION/blob/main/EVIDENCIAS.md) y
+[contratos entre servicios](https://github.com/MLucentiniProgramacion2/DOCUMENTACION/blob/main/CONTRATOS_ENTRE_SERVICIOS.md).
+
 | Componente | Versión |
 | --- | --- |
 | Kotlin | 2.2.20 |
@@ -67,9 +72,10 @@ El detalle (casos de uso, contratos que consume y decisiones DPA-01 a DPA-16) es
   Studio y no se versiona) o de la variable `ANDROID_HOME`.
 - **Un emulador con API 24 o superior**, o un teléfono Android conectado por USB.
 - **Los dos servicios levantados** en la misma computadora: turnos en el puerto `8080` y catálogo en el `8081`. Cómo
-  levantarlos está en el README de cada servicio:
-  [turnos-service](https://github.com/MLucentiniProgramacion2/turnos-service) y
-  [catalogo-service](https://github.com/MLucentiniProgramacion2/catalogo-service).
+  levantarlos está en el README de cada servicio
+  ([turnos-service](https://github.com/MLucentiniProgramacion2/turnos-service) y
+  [catalogo-service](https://github.com/MLucentiniProgramacion2/catalogo-service)), y todo junto, en
+  [`EJECUCION.md`](https://github.com/MLucentiniProgramacion2/DOCUMENTACION/blob/main/EJECUCION.md).
 
 ## Comprobar los servicios
 
@@ -107,7 +113,8 @@ Otro valor de `turnosapp.target` hace fallar la compilación.
 
 La app solo acepta URL base `http` hacia `10.0.2.2` o `localhost` (las `https` se aceptan hacia cualquier host).
 `network_security_config.xml` permite HTTP solo hacia esos dos hosts, pero el motor CIO de Ktor no lo aplica: por eso
-`ApiConfig` valida las URL al arrancar y la app no inicia con otra.
+`ApiConfig` valida las URL al arrancar y la app no inicia con otra. No hay HTTPS: es una limitación del sistema, con
+lo que haría falta para pasar a TLS, en [`SEGURIDAD.md`](https://github.com/MLucentiniProgramacion2/DOCUMENTACION/blob/main/SEGURIDAD.md) y en DPA-11.
 
 ## Teléfono por USB
 
