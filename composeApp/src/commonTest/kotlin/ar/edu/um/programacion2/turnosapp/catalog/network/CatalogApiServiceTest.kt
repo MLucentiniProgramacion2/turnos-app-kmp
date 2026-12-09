@@ -1,11 +1,22 @@
 package ar.edu.um.programacion2.turnosapp.catalog.network
 
+import ar.edu.um.programacion2.turnosapp.catalog.EMPTY_SYNC_STATUS_BODY
+import ar.edu.um.programacion2.turnosapp.catalog.REAL_SYNC_STATUS_BODY
+import ar.edu.um.programacion2.turnosapp.catalog.UNKNOWN_VALUES_SYNC_STATUS_BODY
+import ar.edu.um.programacion2.turnosapp.catalog.UNRESOLVED_SYNC_STATUS_BODY
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.Category
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.CategoryList
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.CategorySummary
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.Professional
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.ProfessionalPage
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.ProfessionalQuery
+import ar.edu.um.programacion2.turnosapp.catalog.network.model.RemoteVersion
+import ar.edu.um.programacion2.turnosapp.catalog.network.model.SyncError
+import ar.edu.um.programacion2.turnosapp.catalog.network.model.SyncErrorType
+import ar.edu.um.programacion2.turnosapp.catalog.network.model.SyncPath
+import ar.edu.um.programacion2.turnosapp.catalog.network.model.SyncStatus
+import ar.edu.um.programacion2.turnosapp.catalog.network.model.SyncSuccess
+import ar.edu.um.programacion2.turnosapp.catalog.network.model.SyncTrigger
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.Weekday
 import ar.edu.um.programacion2.turnosapp.catalog.ui.SearchFilters
 import ar.edu.um.programacion2.turnosapp.catalog.ui.StatusFilter
@@ -34,7 +45,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
+@OptIn(ExperimentalTime::class)
 class CatalogApiServiceTest {
 
     private val store = SessionStore().apply { save("token-1") }
@@ -237,6 +251,89 @@ class CatalogApiServiceTest {
             listOf("[catálogo] CouldNotConnect: ConnectTimeoutException", "[catálogo] NoResponse: HttpRequestTimeoutException"),
             logs,
         )
+    }
+
+    @Test
+    fun syncStatusGoesWithTheTokenAndTheCatalogTimeout() = runTest {
+        handler = { respond(EMPTY_SYNC_STATUS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        api.syncStatus()
+
+        val request = requests.single()
+        assertEquals("/api/sync/status", request.url.encodedPath)
+        assertTrue(request.url.parameters.isEmpty())
+        assertEquals("Bearer token-1", request.headers[HttpHeaders.Authorization])
+        assertEquals(
+            Timeouts.CATALOG.inWholeMilliseconds,
+            request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis,
+        )
+    }
+
+    @Test
+    fun theRealSyncStatusIsReadWithoutTheDescription() = runTest {
+        handler = { respond(REAL_SYNC_STATUS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        val expected = SyncStatus(
+            localVersion = 830,
+            inProgress = false,
+            lastSuccess = SyncSuccess(
+                Instant.parse("2026-12-08T22:20:59.974222Z"),
+                SyncPath.INCREMENTAL,
+                SyncTrigger.KAFKA,
+            ),
+            remote = RemoteVersion(830, Instant.parse("2026-12-08T23:00:02.764715Z")),
+            lastError = SyncError(
+                Instant.parse("2026-12-08T21:06:38.272571Z"),
+                SyncErrorType.REDIS_UNAVAILABLE,
+                resolved = true,
+            ),
+        )
+        assertEquals(ApiResult.Success(expected), api.syncStatus())
+    }
+
+    @Test
+    fun anUnresolvedErrorAndASyncInProgressAreRead() = runTest {
+        handler = { respond(UNRESOLVED_SYNC_STATUS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        val status = assertIs<ApiResult.Success<SyncStatus>>(api.syncStatus()).value
+
+        assertEquals(12, status.localVersion)
+        assertTrue(status.inProgress)
+        assertEquals(SyncPath.SNAPSHOT, status.lastSuccess?.path)
+        assertEquals(SyncTrigger.MANUAL, status.lastSuccess?.trigger)
+        assertEquals(14, status.remote?.version)
+        assertEquals(
+            SyncError(Instant.parse("2026-11-04T13:00:00Z"), SyncErrorType.LOCK_TIMEOUT, resolved = false),
+            status.lastError,
+        )
+    }
+
+    @Test
+    fun withoutDataEveryGroupIsNull() = runTest {
+        handler = { respond(EMPTY_SYNC_STATUS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        assertEquals(ApiResult.Success(SyncStatus()), api.syncStatus())
+    }
+
+    @Test
+    fun unknownPathTriggerAndErrorTypeFallIntoUnknown() = runTest {
+        handler = { respond(UNKNOWN_VALUES_SYNC_STATUS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        val status = assertIs<ApiResult.Success<SyncStatus>>(api.syncStatus()).value
+
+        assertEquals(SyncPath.UNKNOWN, status.lastSuccess?.path)
+        assertEquals(SyncTrigger.UNKNOWN, status.lastSuccess?.trigger)
+        assertEquals(SyncErrorType.UNKNOWN, status.lastError?.type)
+        assertNull(status.remote)
+    }
+
+    @Test
+    fun syncStatusWithoutConnectionOrAnswerNamesTheCatalog() = runTest {
+        handler = { throw ConnectTimeoutException("Connect timeout has expired", null) }
+        assertEquals(ApiResult.Failure(ApiError.CouldNotConnect(Service.CATALOGO)), api.syncStatus())
+
+        handler = { throw HttpRequestTimeoutException("http://10.0.2.2:8081/api/sync/status", 10_000) }
+        assertEquals(ApiResult.Failure(ApiError.NoResponse(Service.CATALOGO)), api.syncStatus())
     }
 
     private companion object {

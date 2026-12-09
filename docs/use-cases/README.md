@@ -64,9 +64,7 @@ El reloj del teléfono no es un actor: la consulta periódica de CU-07 la dispar
 | [CU-08](CU-08-informar-el-telefono.md) | Informar el teléfono | Mandar el teléfono, también después de un rechazo | `POST /api/reservation-processes/{id}/phone` (turnos) | CU-06 de turnos |
 | [CU-09](CU-09-consultar-mis-reservas.md) | Consultar mis reservas | Ver lo propio: en curso, confirmado y terminado | `GET /api/reservation-processes` (turnos) | CU-09 de turnos |
 | [CU-10](CU-10-cancelar-una-reserva.md) | Cancelar una reserva | Cancelar una reserva confirmada propia | `POST /api/reservation-processes/{id}/cancel` (turnos) | CU-10 de turnos |
-| [CU-11](CU-11-ver-el-estado-del-catalogo.md) | Ver el estado del catálogo (opcional) | Ver la versión del catálogo y si la sincronización tiene un error | `GET /api/sync/status` (catálogo) | CU-09 del catálogo |
-
-CU-11 es opcional: es lo último que se implementa y lo primero que se recorta (DPA-15).
+| [CU-11](CU-11-ver-el-estado-del-catalogo.md) | Ver el estado del catálogo | Ver la versión del catálogo y si la sincronización tiene un error | `GET /api/sync/status` (catálogo) | CU-09 del catálogo |
 
 ## Diagrama de casos de uso
 
@@ -89,7 +87,7 @@ flowchart LR
         CU08(["CU-08 Informar el teléfono"])
         CU09(["CU-09 Consultar mis reservas"])
         CU10(["CU-10 Cancelar una reserva"])
-        CU11(["CU-11 Ver el estado del catálogo (opcional)"])
+        CU11(["CU-11 Ver el estado del catálogo"])
     end
 
     turnos["Servicio de turnos"]
@@ -339,7 +337,7 @@ En el emulador, una conexión rechazada falla al instante: los 5 s de conexión 
 | DPA-12 | **Un `409` que trae el estado del proceso** (`RESERVATION_PROCESS_CLOSED`, `RESERVATION_NOT_CANCELLABLE`): la app **relee el proceso** (`GET /api/reservation-processes/{id}`) y lo muestra. Turnos manda el estado en `processStatus` (antes era un segundo `status` que chocaba con el de `problem+json`; lo cambió el issue #19 de turnos), pero la app no lo usa: para redibujar la pantalla necesita el proceso entero (`expiresAt`, `confirmation`, `closing`...), no solo el nombre del estado. | CU-08, CU-10 |
 | DPA-13 | **Un texto por estado del día** (DPT-25 de turnos): `NO_SCHEDULE` dice "No atiende este día", `DAY_OVER` "Ya no quedan turnos hoy", `FULLY_BOOKED` "Sin turnos libres" y `AVAILABLE` muestra un botón por turno. Un estado que la app no conoce (`UNKNOWN`) dice "Sin turnos disponibles", el texto neutro. Si ningún día de la semana es `AVAILABLE`, arriba se suma "No hay turnos libres esta semana". | CU-05 |
 | DPA-14 | **Listas paginadas con "Cargar más"**, de a 20, en el orden del backend. La búsqueda se reinicia si cambia `catalogVersion` entre páginas; Mis reservas descarta un `id` repetido. | CU-04, CU-09 |
-| DPA-15 | **Navegación:** Voyager con un `Navigator` raíz; después del login, `MainScreen` con las pestañas Buscar, Mis reservas y Cuenta; las pantallas de detalle se apilan en el `Navigator` raíz. Los ViewModels de las pestañas los crea `MainScreen`, para que sobrevivan a que se apile una pantalla encima. CU-11 entra como sección de la pestaña Cuenta: es lo último que se implementa y lo primero que se recorta. | Todos |
+| DPA-15 | **Navegación:** Voyager con un `Navigator` raíz; después del login, `MainScreen` con las pestañas Buscar, Mis reservas y Cuenta; las pantallas de detalle se apilan en el `Navigator` raíz. Los ViewModels de las pestañas los crea `MainScreen`, para que sobrevivan a que se apile una pantalla encima. CU-11 entra como sección de la pestaña Cuenta. | Todos |
 | DPA-16 | **Quién está conectado:** la pestaña Cuenta pide `GET /api/account` a turnos al abrirse y muestra login, nombre y apellido tal como los tiene turnos. No se guarda en `SessionStore` ni se pide en el login. | CU-03 |
 
 ## Pendientes en otros repos
@@ -356,7 +354,7 @@ disponibilidad (pedido del profesor; DPA-13), el `status` repetido de los `409` 
 | Fuente | Qué pide | Dónde |
 | --- | --- | --- |
 | Enunciado §3.2 | Registro desde KMP con `login`, `password`, `firstName`, `lastName`, `email`, `imageUrl` (opcional) y `langKey`; login; JWT durante la sesión | CU-01, CU-02, CU-03 |
-| Enunciado §4.1 y §5.7 | Búsqueda con filtros por categoría, nombre, habilitado y disponibilidad, usable desde la app | CU-04 |
+| Enunciado §4.1 y §5.7 | Búsqueda con filtros por categoría, nombre, habilitado y disponibilidad, usable desde la app; informar el estado y los errores de sincronización (§4.1) | CU-04; CU-11 |
 | Enunciado §5.8 y §7 | Presentar los turnos disponibles | CU-05 |
 | Enunciado §5.9, §5.10 y §7 | Hold y confirmación inicial (en turnos, en un solo pedido, DPT-03) | CU-06 |
 | Enunciado §5.11 | Responder el pedido de información adicional | CU-08 |

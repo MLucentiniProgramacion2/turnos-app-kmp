@@ -37,7 +37,7 @@ fun ProvideMainTabViewModels(content: @Composable () -> Unit) {
     val container = LocalAppContainer.current
     val search = viewModel { SearchViewModel(container.catalogApi) }
     val reservations = viewModel { MyReservationsViewModel(container.reservationApi) }
-    val account = viewModel { AccountViewModel(container.authApi, container.sessionStore) }
+    val account = viewModel { AccountViewModel(container.authApi, container.catalogApi, container.sessionStore) }
     // El mismo objeto mientras no cambien los ViewModels: un objeto nuevo en un staticCompositionLocalOf recompondría
     // todas las pestañas.
     val viewModels = remember(search, reservations, account) { MainTabViewModels(search, reservations, account) }

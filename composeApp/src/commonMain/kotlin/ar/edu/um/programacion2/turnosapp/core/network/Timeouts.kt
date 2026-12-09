@@ -20,7 +20,10 @@ object Timeouts {
     /** Registro, login y cuenta: son locales de turnos. */
     val AUTH: Duration = 10.seconds
 
-    /** Búsqueda de profesionales y categorías: son locales del catálogo (CU-04). */
+    /**
+     * Búsqueda de profesionales, categorías y estado de la sincronización: son locales del catálogo (CU-04, CU-11; el
+     * estado es una fila de su base, sin llamar a la cátedra).
+     */
     val CATALOG: Duration = 10.seconds
 
     /**
