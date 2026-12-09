@@ -7,11 +7,13 @@ import ar.edu.um.programacion2.turnosapp.catalog.network.model.CategorySummary
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.Professional
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.ProfessionalPage
 import ar.edu.um.programacion2.turnosapp.catalog.network.model.ProfessionalQuery
+import ar.edu.um.programacion2.turnosapp.catalog.network.model.SyncStatus
 import ar.edu.um.programacion2.turnosapp.core.network.ApiResult
 import kotlinx.coroutines.CompletableDeferred
 
 /**
- * Un [CatalogApiService] falso para probar `SearchViewModel`: devuelve lo que se le indica y anota lo que recibió.
+ * Un [CatalogApiService] falso para probar `SearchViewModel` y `AccountViewModel`: devuelve lo que se le indica y anota
+ * lo que recibió.
  * Las respuestas de la búsqueda salen de [searchResponses] en orden; si se vacía, [defaultSearchResult].
  */
 class FakeCatalogApiService : CatalogApiService {
@@ -30,6 +32,12 @@ class FakeCatalogApiService : CatalogApiService {
      */
     var searchGate: CompletableDeferred<Unit>? = null
 
+    var syncStatusResult: ApiResult<SyncStatus> = ApiResult.Success(SyncStatus())
+    var syncStatusCalls = 0
+
+    /** Si no es `null`, `syncStatus()` espera a que el test la complete: el pedido queda en curso. */
+    var syncStatusGate: CompletableDeferred<Unit>? = null
+
     override suspend fun categories(): ApiResult<CategoryList> {
         categoriesCalls++
         return categoriesResult
@@ -43,6 +51,12 @@ class FakeCatalogApiService : CatalogApiService {
         val result = searchResponses.removeFirstOrNull() ?: defaultSearchResult
         gate?.await()
         return result
+    }
+
+    override suspend fun syncStatus(): ApiResult<SyncStatus> {
+        syncStatusCalls++
+        syncStatusGate?.await()
+        return syncStatusResult
     }
 }
 

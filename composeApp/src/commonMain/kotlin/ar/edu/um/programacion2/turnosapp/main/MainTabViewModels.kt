@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ar.edu.um.programacion2.turnosapp.LocalAppContainer
 import ar.edu.um.programacion2.turnosapp.account.ui.AccountViewModel
 import ar.edu.um.programacion2.turnosapp.catalog.ui.SearchViewModel
+import ar.edu.um.programacion2.turnosapp.reservation.ui.MyReservationsViewModel
 
 /**
  * Los ViewModels de las pestañas, creados por [MainScreen] y no por cada pestaña (DPA-15). Viven en el
@@ -18,6 +19,7 @@ import ar.edu.um.programacion2.turnosapp.catalog.ui.SearchViewModel
  */
 class MainTabViewModels(
     val search: SearchViewModel,
+    val reservations: MyReservationsViewModel,
     val account: AccountViewModel,
 )
 
@@ -34,9 +36,10 @@ val LocalMainTabViewModels = staticCompositionLocalOf<MainTabViewModels> {
 fun ProvideMainTabViewModels(content: @Composable () -> Unit) {
     val container = LocalAppContainer.current
     val search = viewModel { SearchViewModel(container.catalogApi) }
-    val account = viewModel { AccountViewModel(container.authApi, container.sessionStore) }
+    val reservations = viewModel { MyReservationsViewModel(container.reservationApi) }
+    val account = viewModel { AccountViewModel(container.authApi, container.catalogApi, container.sessionStore) }
     // El mismo objeto mientras no cambien los ViewModels: un objeto nuevo en un staticCompositionLocalOf recompondría
     // todas las pestañas.
-    val viewModels = remember(search, account) { MainTabViewModels(search, account) }
+    val viewModels = remember(search, reservations, account) { MainTabViewModels(search, reservations, account) }
     CompositionLocalProvider(LocalMainTabViewModels provides viewModels, content = content)
 }

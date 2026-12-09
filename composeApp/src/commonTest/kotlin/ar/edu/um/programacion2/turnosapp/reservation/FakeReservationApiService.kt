@@ -7,6 +7,7 @@ import ar.edu.um.programacion2.turnosapp.reservation.network.ReservationApiServi
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.Availability
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessStatus
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcess
+import ar.edu.um.programacion2.turnosapp.reservation.network.model.ReservationProcessPage
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -103,4 +104,61 @@ class FakeReservationApiService : ReservationApiService {
         gate?.await()
         return result
     }
+
+    /** Las respuestas de Mis reservas, en orden; si se vacía, [defaultMyReservations]. */
+    val myReservationsResponses = ArrayDeque<ApiResult<ReservationProcessPage>>()
+    var defaultMyReservations: () -> ApiResult<ReservationProcessPage> = {
+        ApiResult.Success(processPage(page = 0, totalPages = 1, ids = listOf("p1")))
+    }
+
+    /** Cada pedido de Mis reservas: los estados que se mandaron y la página. */
+    val myReservationsRequests = mutableListOf<Pair<List<ProcessStatus>, Int>>()
+
+    /** Como [availabilityGate], para Mis reservas: deja un pedido en curso. */
+    var myReservationsGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun myReservations(statuses: List<ProcessStatus>, page: Int, size: Int): ApiResult<ReservationProcessPage> {
+        myReservationsRequests += statuses to page
+        val gate = myReservationsGate
+        myReservationsGate = null
+        // La respuesta se elige al empezar, en el orden de los pedidos, no al terminar.
+        val result = myReservationsResponses.removeFirstOrNull() ?: defaultMyReservations()
+        gate?.await()
+        return result
+    }
+
+    /** Las respuestas de cancelar, en orden; si se vacía, el proceso en `CANCELLED`. */
+    val cancelResponses = ArrayDeque<ApiResult<ReservationProcess>>()
+
+    /** Cada motivo recibido, tal como llegó al servicio (el recorte lo hace la implementación Ktor). */
+    val cancelRequests = mutableListOf<String?>()
+
+    /** Como [availabilityGate], para cancelar. */
+    var cancelGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun cancel(processId: String, reason: String?): ApiResult<ReservationProcess> {
+        cancelRequests += reason
+        val gate = cancelGate
+        cancelGate = null
+        val result = cancelResponses.removeFirstOrNull()
+            ?: ApiResult.Success(reservationProcess(status = ProcessStatus.CANCELLED))
+        gate?.await()
+        return result
+    }
 }
+
+/** Una página de Mis reservas con los procesos [ids] (en ese orden), en [status]. */
+fun processPage(
+    page: Int,
+    totalPages: Int,
+    ids: List<String>,
+    catedraUpToDate: Boolean = true,
+    status: ProcessStatus = ProcessStatus.CONFIRMED,
+) = ReservationProcessPage(
+    page = page,
+    size = 20,
+    totalElements = ids.size.toLong(),
+    totalPages = totalPages,
+    catedraUpToDate = catedraUpToDate,
+    processes = ids.map { reservationProcess(id = it, status = status) },
+)

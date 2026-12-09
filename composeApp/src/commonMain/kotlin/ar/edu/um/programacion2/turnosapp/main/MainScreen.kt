@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ar.edu.um.programacion2.turnosapp.LocalAppContainer
 import ar.edu.um.programacion2.turnosapp.account.ui.AccountTab
 import ar.edu.um.programacion2.turnosapp.catalog.ui.SearchTab
+import ar.edu.um.programacion2.turnosapp.reservation.ui.MyReservationsTab
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.core.screen.uniqueScreenKey
@@ -49,6 +50,7 @@ class MainScreen : Screen {
         val tabs: List<Tab> = listOf(SearchTab, MyReservationsTab, AccountTab)
         val tabRequests = LocalAppContainer.current.mainTabRequests
         val pendingTab by tabRequests.pending.collectAsStateWithLifecycle()
+        val reservationsViewModel = LocalMainTabViewModels.current.reservations
         TabNavigator(
             tab = SearchTab,
             // Libera las pestañas cada vez que el TabNavigator sale de la composición (al cerrar sesión, y también al
@@ -56,10 +58,15 @@ class MainScreen : Screen {
             // ninguna pestaña conserve su estado de un usuario al siguiente (medido en el issue #5).
             tabDisposable = { TabDisposable(navigator = it, tabs = tabs) },
         ) { tabNavigator ->
-            // Corre al volver a verse con un pedido sin atender, y si llega uno mientras está a la vista.
+            // Corre al volver a verse con un pedido sin atender, y si llega uno mientras está a la vista. "Ir a Mis
+            // reservas" es un pedido del usuario: recarga la lista desde la página 0 aunque haya un error a la vista
+            // (CU-09, paso 7). Si coincide con la recarga por volver a verse, el ViewModel no manda dos pedidos.
             LaunchedEffect(pendingTab) {
                 if (pendingTab == null) return@LaunchedEffect
-                tabRequests.take()?.let { tabNavigator.current = tabFor(it) }
+                tabRequests.take()?.let { tab ->
+                    tabNavigator.current = tabFor(tab)
+                    if (tab == MainTab.RESERVATIONS) reservationsViewModel.onReloadRequested()
+                }
             }
             Scaffold(
                 topBar = {

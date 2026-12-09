@@ -29,6 +29,15 @@ data class SubmitPhoneRequest(val phoneNumber: String) {
 }
 
 /**
+ * El cuerpo de `POST /api/reservation-processes/{id}/cancel` (CU-10): el motivo, ya sin los espacios de los extremos.
+ * Solo se manda si queda algo; si no, el pedido va sin cuerpo. Es un dato personal (DPA-10): [toString] no lo muestra.
+ */
+@Serializable
+data class CancelReservationRequest(val reason: String) {
+    override fun toString(): String = "CancelReservationRequest(reason=***)"
+}
+
+/**
  * Un proceso de reserva de turnos ("El proceso de reserva" en `api-rest.md` de turnos): lo devuelven reservar (CU-06),
  * el estado (CU-07) y el teléfono (CU-08). Los bloques que no corresponden al estado no vienen. No trae el teléfono ni
  * los nombres del paciente: no hay nada que ocultar en su `toString()`.
@@ -46,6 +55,22 @@ data class ReservationProcess(
     val confirmation: Confirmation? = null,
     val cancellation: Cancellation? = null,
     val closing: Closing? = null,
+)
+
+/**
+ * Respuesta de `GET /api/reservation-processes` (CU-09; `ReservationProcessPageResponse` de turnos): una página de
+ * procesos propios, ordenada por fecha y hora del turno de la más nueva a la más vieja. Una página fuera de rango viene
+ * vacía con los totales. [catedraUpToDate] es `false` si turnos tenía que preguntarle a la cátedra y no pudo: los
+ * procesos vienen con el estado local (DPT-23). Cada proceso tiene el mismo formato que en CU-06 a CU-08.
+ */
+@Serializable
+data class ReservationProcessPage(
+    val page: Int,
+    val size: Int,
+    val totalElements: Long,
+    val totalPages: Int,
+    val catedraUpToDate: Boolean,
+    val processes: List<ReservationProcess>,
 )
 
 /** Los estados del proceso. [UNKNOWN] es uno que la app no conoce: se trata como intermedio (DPA-04, CU-07 3h). */

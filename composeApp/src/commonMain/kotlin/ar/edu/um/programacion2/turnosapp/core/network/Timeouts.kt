@@ -20,7 +20,10 @@ object Timeouts {
     /** Registro, login y cuenta: son locales de turnos. */
     val AUTH: Duration = 10.seconds
 
-    /** Búsqueda de profesionales y categorías: son locales del catálogo (CU-04). */
+    /**
+     * Búsqueda de profesionales, categorías y estado de la sincronización: son locales del catálogo (CU-04, CU-11; el
+     * estado es una fila de su base, sin llamar a la cátedra).
+     */
     val CATALOG: Duration = 10.seconds
 
     /**
@@ -48,6 +51,20 @@ object Timeouts {
      * Con efectos: sin respuesta a tiempo es "no sabemos" (DPA-07).
      */
     val PHONE: Duration = 20.seconds
+
+    /**
+     * Mis reservas (CU-09). Turnos lee la página local y, si algún proceso puede cambiar, hace **una** consulta al
+     * listado de la cátedra por página, con un plazo total de 10 s (`catedra.api.list-deadline`, `CatedraApiProperties`
+     * de turnos): no empieza una página de la cátedra si no le quedan 2 s de conexión + 5 s de respuesta. Más las
+     * lecturas y escrituras locales de la convergencia. No tiene efectos para la app: sin respuesta es solo un error.
+     */
+    val MY_RESERVATIONS: Duration = 20.seconds
+
+    /**
+     * Cancelar una reserva (CU-10). Peor caso en turnos: una llamada a la cátedra, 2 s de conexión y 5 s de respuesta
+     * (DPT-13), unos 7 s, más lo local. Con efectos: sin respuesta a tiempo es "no sabemos" (DPA-07).
+     */
+    val CANCEL: Duration = 15.seconds
 }
 
 /** Pisa el plazo total del pedido (incluye conectar) con el de la operación. */
