@@ -10,12 +10,17 @@ import ar.edu.um.programacion2.turnosapp.core.network.Timeouts
 import ar.edu.um.programacion2.turnosapp.core.network.createHttpClient
 import ar.edu.um.programacion2.turnosapp.core.session.SessionStore
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_AVAILABILITY_BODY
+import ar.edu.um.programacion2.turnosapp.reservation.REAL_MY_RESERVATIONS_BODY
+import ar.edu.um.programacion2.turnosapp.reservation.REAL_MY_RESERVATIONS_INVALID_STATUS_BODY
+import ar.edu.um.programacion2.turnosapp.reservation.REAL_MY_RESERVATIONS_OUT_OF_RANGE_BODY
+import ar.edu.um.programacion2.turnosapp.reservation.REAL_MY_RESERVATIONS_SMALL_PAGE_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_PROCESS_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_PROCESS_CLOSED_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.REAL_RESERVATION_IN_PROGRESS_BODY
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.DayStatus
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.ProcessStatus
 import ar.edu.um.programacion2.turnosapp.reservation.network.model.SubmitPhoneRequest
+import ar.edu.um.programacion2.turnosapp.reservation.ui.ReservationFilter
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -402,6 +407,120 @@ class ReservationApiServiceTest {
 
         handler = { throw ConnectTimeoutException("connect timeout") }
         assertEquals(ApiError.CouldNotConnect(Service.TURNOS), (api.submitPhone("process-1", "0000000") as ApiResult.Failure).error)
+    }
+
+    @Test
+    fun myReservationsRepeatsTheStatusParameterAndSendsPageSizeTheTokenAndItsTimeout() = runTest {
+        handler = { respond(REAL_MY_RESERVATIONS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        api.myReservations(ReservationFilter.FINISHED.statuses, page = 1)
+
+        val request = requests.single()
+        assertEquals(HttpMethod.Get, request.method)
+        assertEquals("/api/reservation-processes", request.url.encodedPath)
+        // Un parámetro por estado, nunca la coma (decisión del issue #11).
+        assertEquals(listOf("CANCELLED", "EXPIRED", "INVALID", "FAILED"), request.url.parameters.getAll("status"))
+        assertTrue("," !in request.url.encodedQuery && "%2C" !in request.url.encodedQuery, request.url.encodedQuery)
+        assertEquals("1", request.url.parameters["page"])
+        assertEquals("20", request.url.parameters["size"])
+        assertEquals("Bearer token-1", request.headers[HttpHeaders.Authorization])
+        assertEquals(
+            Timeouts.MY_RESERVATIONS.inWholeMilliseconds,
+            request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis,
+        )
+    }
+
+    @Test
+    fun allReservationsSendNoStatus() = runTest {
+        handler = { respond(REAL_MY_RESERVATIONS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        api.myReservations(ReservationFilter.ALL.statuses, page = 0)
+
+        val parameters = requests.single().url.parameters
+        assertNull(parameters.getAll("status"))
+        assertEquals(setOf("page", "size"), parameters.names())
+    }
+
+    @Test
+    fun theRealPageIsReadWithItsTotalsTheCatedraFlagAndEveryProcess() = runTest {
+        handler = { respond(REAL_MY_RESERVATIONS_BODY, HttpStatusCode.OK, jsonHeaders) }
+
+        val page = (api.myReservations(emptyList(), 0) as ApiResult.Success).value
+
+        assertEquals(0, page.page)
+        assertEquals(20, page.size)
+        assertEquals(6L, page.totalElements)
+        assertEquals(1, page.totalPages)
+        assertTrue(page.catedraUpToDate)
+        assertEquals(
+            listOf("50b20ddf", "f5016787", "9bb8ae92", "d85a09f6", "1a340fad", "456b65d7"),
+            page.processes.map { it.id.substringBefore('-') },
+        )
+        assertEquals(listOf(ProcessStatus.CONFIRMED) + List(5) { ProcessStatus.EXPIRED }, page.processes.map { it.status })
+        val confirmed = page.processes.first()
+        assertEquals(LocalDate(2027, 1, 26), confirmed.appointment.date)
+        assertEquals(LocalTime(11, 30), confirmed.appointment.startTime)
+        assertEquals("Rivas", confirmed.professional.lastName)
+        assertEquals(Instant.parse("2026-12-08T05:26:46.912629Z"), confirmed.confirmation?.confirmedAt)
+        assertEquals(
+            List(4) { "HOLD_EXPIRED" } + "FAILED_IN_CATEDRA",
+            page.processes.drop(1).map { it.closing?.reason },
+        )
+    }
+
+    @Test
+    fun theRealSmallAndOutOfRangePagesKeepTheirTotals() = runTest {
+        handler = { respond(REAL_MY_RESERVATIONS_SMALL_PAGE_BODY, HttpStatusCode.OK, jsonHeaders) }
+        val small = (api.myReservations(emptyList(), 0, size = 2) as ApiResult.Success).value
+        assertEquals(3, small.totalPages)
+        assertEquals(2, small.processes.size)
+
+        handler = { respond(REAL_MY_RESERVATIONS_OUT_OF_RANGE_BODY, HttpStatusCode.OK, jsonHeaders) }
+        val outOfRange = (api.myReservations(emptyList(), 5) as ApiResult.Success).value
+        assertEquals(5, outOfRange.page)
+        assertEquals(6L, outOfRange.totalElements)
+        assertEquals(1, outOfRange.totalPages)
+        assertTrue(outOfRange.processes.isEmpty())
+    }
+
+    @Test
+    fun anUnknownStatusInTheListFallsInUnknownAndANotUpToDatePageIsRead() = runTest {
+        handler = {
+            respond(
+                REAL_MY_RESERVATIONS_BODY
+                    .replace("\"status\":\"CONFIRMED\"", "\"status\":\"ON_HOLD\"")
+                    .replace("\"catedraUpToDate\":true", "\"catedraUpToDate\":false"),
+                HttpStatusCode.OK,
+                jsonHeaders,
+            )
+        }
+
+        val page = (api.myReservations(emptyList(), 0) as ApiResult.Success).value
+
+        assertEquals(ProcessStatus.UNKNOWN, page.processes.first().status)
+        assertEquals(6, page.processes.size)
+        assertEquals(false, page.catedraUpToDate)
+    }
+
+    @Test
+    fun theRealInvalidStatusBodyKeepsItsCodeAndItsFieldError() = runTest {
+        handler = { respond(REAL_MY_RESERVATIONS_INVALID_STATUS_BODY, HttpStatusCode.BadRequest, problemHeaders) }
+
+        val error = assertIs<ApiError.Http>((api.myReservations(emptyList(), 0) as ApiResult.Failure).error)
+
+        assertEquals(400, error.status)
+        assertEquals("VALIDATION_ERROR", error.code)
+        val field = error.body?.get("fieldErrors").toString()
+        assertTrue("\"field\":\"status\"" in field, field)
+    }
+
+    @Test
+    fun myReservationsWithoutAnswerIsNoResponseAndWithoutConnectionIsCouldNotConnect() = runTest {
+        handler = { throw HttpRequestTimeoutException("http://10.0.2.2:8080", Timeouts.MY_RESERVATIONS.inWholeMilliseconds) }
+        assertEquals(ApiError.NoResponse(Service.TURNOS), (api.myReservations(emptyList(), 0) as ApiResult.Failure).error)
+
+        handler = { throw ConnectTimeoutException("connect timeout") }
+        assertEquals(ApiError.CouldNotConnect(Service.TURNOS), (api.myReservations(emptyList(), 0) as ApiResult.Failure).error)
     }
 
     private fun weekWithStatuses(vararg statuses: String): String {

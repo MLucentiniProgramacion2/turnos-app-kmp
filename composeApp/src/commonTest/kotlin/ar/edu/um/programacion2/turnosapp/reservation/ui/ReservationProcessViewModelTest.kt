@@ -166,6 +166,30 @@ class ReservationProcessViewModelTest {
         assertEquals(11.minutes.inWholeMilliseconds, api.processRequestTimes.last())
     }
 
+    /**
+     * Abierto desde Mis reservas (CU-09) un proceso intermedio cuyo `expiresAt` + 1 min ya pasó: consulta una sola vez,
+     * muestra el turno y corta con "Ir a Mis reservas". La reconciliación de turnos es la que lo cierra.
+     */
+    @Test
+    fun aProcessOpenedAfterItsCutAsksOnceAndStops() = runTest {
+        api.defaultProcess = { process(ProcessStatus.PHONE_REQUESTED, expiresAt = start - 2.minutes) }
+        val viewModel = viewModel()
+
+        viewModel.onVisible()
+        runCurrent()
+
+        assertEquals(listOf(0L), api.processRequestTimes)
+        assertEquals(ProcessStop.TIMED_OUT, viewModel.uiState.value.stop)
+        assertEquals(ProcessStatus.PHONE_REQUESTED, viewModel.uiState.value.process?.status)
+        assertFalse(viewModel.uiState.value.showCountdown)
+
+        advanceTo(5.minutes)
+        viewModel.onHidden()
+        viewModel.onVisible()
+        runCurrent()
+        assertEquals(listOf(0L), api.processRequestTimes)
+    }
+
     /** 3e: sin expiresAt, 12 minutos desde que se creó el ViewModel, aunque haya estado oculto 11. */
     @Test
     fun withoutExpiresAtItCutsTwelveMinutesAfterTheViewModelWasCreatedEvenAfterBeingHidden() = runTest {

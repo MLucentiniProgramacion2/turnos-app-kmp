@@ -48,6 +48,14 @@ object Timeouts {
      * Con efectos: sin respuesta a tiempo es "no sabemos" (DPA-07).
      */
     val PHONE: Duration = 20.seconds
+
+    /**
+     * Mis reservas (CU-09). Turnos lee la página local y, si algún proceso puede cambiar, hace **una** consulta al
+     * listado de la cátedra por página, con un plazo total de 10 s (`catedra.api.list-deadline`, `CatedraApiProperties`
+     * de turnos): no empieza una página de la cátedra si no le quedan 2 s de conexión + 5 s de respuesta. Más las
+     * lecturas y escrituras locales de la convergencia. No tiene efectos para la app: sin respuesta es solo un error.
+     */
+    val MY_RESERVATIONS: Duration = 20.seconds
 }
 
 /** Pisa el plazo total del pedido (incluye conectar) con el de la operación. */

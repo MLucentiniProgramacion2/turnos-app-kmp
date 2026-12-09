@@ -158,7 +158,8 @@ flowchart TD
 - **Pila al reservar:** el resumen se **reemplaza** por la pantalla del proceso, así que "atrás" desde el proceso vuelve
   a la disponibilidad y no a un resumen ya usado.
 - **Ir a Mis reservas** (desde CU-06, CU-07 o CU-10) vacía la pila hasta `MainScreen` y elige esa pestaña, que se
-  recarga desde la primera página.
+  recarga desde la primera página aunque haya un error a la vista: es un pedido del usuario, no un reintento
+  automático (CU-09, paso 7).
 - **Login y cierre de sesión** reemplazan toda la pila: "atrás" nunca vuelve a una sesión anterior ni al login. Lo
   hace solo `App`, que observa `SessionStore` y reemplaza la pila si empieza con la pantalla equivocada; también
   después de que Voyager la restaura (si Android mató el proceso con la sesión abierta, vuelve al login).

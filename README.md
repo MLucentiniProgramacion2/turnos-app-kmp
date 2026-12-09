@@ -40,9 +40,11 @@ El detalle (casos de uso, contratos que consume y decisiones DPA-01 a DPA-16) es
   - seguir el proceso de reserva (CU-07): la pantalla del proceso consulta su estado cada 2 s mientras se ve, muestra
     la cuenta regresiva hasta el vencimiento y el resultado, y corta el seguimiento al minuto de vencido;
   - informar el teléfono (CU-08) cuando se pide o después de un rechazo, con la misma validación que el servicio de
-    turnos.
-- La pantalla principal tiene tres pestañas: Buscar, Mis reservas y Cuenta. Mis reservas todavía muestra "Disponible
-  próximamente".
+    turnos;
+  - consultar mis reservas (CU-09): solo las propias, por grupos (en curso, confirmadas y terminadas), con "Cargar
+    más" y un aviso si el servicio de turnos no pudo actualizarlas con la cátedra. La lista se recarga cada vez que la
+    pestaña vuelve a verse, y tocar una reserva abre su proceso.
+- La pantalla principal tiene tres pestañas: Buscar, Mis reservas y Cuenta.
 
 ## Requisitos
 

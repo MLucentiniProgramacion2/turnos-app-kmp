@@ -48,6 +48,22 @@ data class ReservationProcess(
     val closing: Closing? = null,
 )
 
+/**
+ * Respuesta de `GET /api/reservation-processes` (CU-09; `ReservationProcessPageResponse` de turnos): una página de
+ * procesos propios, ordenada por fecha y hora del turno de la más nueva a la más vieja. Una página fuera de rango viene
+ * vacía con los totales. [catedraUpToDate] es `false` si turnos tenía que preguntarle a la cátedra y no pudo: los
+ * procesos vienen con el estado local (DPT-23). Cada proceso tiene el mismo formato que en CU-06 a CU-08.
+ */
+@Serializable
+data class ReservationProcessPage(
+    val page: Int,
+    val size: Int,
+    val totalElements: Long,
+    val totalPages: Int,
+    val catedraUpToDate: Boolean,
+    val processes: List<ReservationProcess>,
+)
+
 /** Los estados del proceso. [UNKNOWN] es uno que la app no conoce: se trata como intermedio (DPA-04, CU-07 3h). */
 @Serializable
 enum class ProcessStatus {
